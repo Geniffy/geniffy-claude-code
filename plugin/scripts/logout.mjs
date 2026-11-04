@@ -7,6 +7,10 @@ if (!creds) {
   console.log("Not signed in to Geniffy on this computer.");
   process.exit(0);
 }
+if (creds.api_key) {
+  console.log("GENIFFY_API_KEY is set, so there is no sign-in to end here. Unset it to stop using it.");
+  process.exit(0);
+}
 try {
   const meta = await discover();
   if (meta.revocation_endpoint) {
