@@ -2,7 +2,10 @@
 // its goal, focus, open items, decisions and next steps, what is due, the rules and lessons that apply, what
 // happened last time, then the memories, each dated. Where the briefing is not there yet (an older Geniffy), what
 // Geniffy remembers about the person and this project, as before. Quiet when there is nothing to say.
+// 0.4: before the briefing, this project's skills are checked against the code on disk, so a skill for code that has
+// gone is never handed out (skillcheck.mjs).
 import { credentials, hookInput, projectName, reply, setState, state, sweepTurns, tool } from "./lib.mjs";
+import { checkSkills } from "./skillcheck.mjs";
 
 const input = await hookInput();
 const project = projectName(input.cwd);
@@ -46,6 +49,9 @@ function done(text, count, what) {
   });
   process.exit(0);
 }
+
+// What each skill names, looked for on disk first, within a few seconds; nothing here stops the briefing.
+await checkSkills(project, input.cwd).catch(() => null);
 
 // The briefing: one read of everything the moment needs.
 let briefed = null;

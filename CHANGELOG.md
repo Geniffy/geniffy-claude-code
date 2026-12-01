@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+- **Skills.** When a fix works in a session (a test passes after the change, or you say it works), Geniffy keeps it
+  as a skill: its steps, how to check it, and the line that proved it. A fix with no proof is never kept as a skill.
+- **The fix, the moment the error appears.** When a command fails, the skills this project learned for that error
+  are handed to Claude beside it, with a reminder to check that the fix fits. The error's first and last lines and the
+  command are sent, secrets removed; nothing is said when no skill fits. Every Claude Code that runs this add-on's
+  hooks (2.1.139 or later, as before) has the `PostToolUseFailure` hook this uses.
+- **Skills stay true to the code.** At session start, each skill of the project is checked against the code on disk.
+  A file it names that is gone, or a function nothing in the repository holds any more, sets it aside, so it is
+  never handed out; found again later (another branch was checked out), it comes back; still missing a day later,
+  it retires. Error codes, settings, files git ignores and paths from other computers never set a skill aside.
+- Skills open the session too, as cards, ahead of the rules and lessons that apply.
+- The `skills` tool reads without asking, like the other memory tools that only read.
+
 ## 0.3.0
 
 - `GENIFFY_API_KEY` works instead of a sign-in, for a server or CI with no browser, and is used first.
