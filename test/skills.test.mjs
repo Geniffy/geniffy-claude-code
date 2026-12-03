@@ -180,3 +180,66 @@ test("outside a git repository, or with a Geniffy from before skills, the sessio
     fs.rmSync(plain, { recursive: true, force: true });
   }
 });
+
+// 0.4.1: what happened after a fix was handed out is said, so Geniffy counts it on the skill: that command (or one
+// the skill names) passing helped; the same error coming back did not; anything else says nothing.
+const passed = (cwd, command) => ({
+  hook_event_name: "PostToolUse", session_id: "s1", cwd, tool_name: "Bash", tool_use_id: "t2",
+  tool_input: { command }, tool_response: { stdout: "PASS src/dates.test.ts  12 passed, 12 total" } });
+
+test("a fix handed out for a failed command, then the command passing, is counted as helped, once", async () => {
+  const { fake, env } = await signedIn();
+  fake.s.skills = [DATES];
+  const cwd = path.join(os.tmpdir(), "shop");
+  try {
+    assert.equal((await run("recall.mjs", { input: failure(cwd), env })).code, 0);
+    const r = await run("outcome.mjs", { input: passed(cwd, "TZ=UTC npm test -- dates"), env });
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(fake.s.outcomes, [{ id: 9, helped: true }]);
+    await run("outcome.mjs", { input: passed(cwd, "TZ=UTC npm test -- dates"), env });
+    assert.equal(fake.s.outcomes.length, 1, "said once");
+  } finally { fake.close(); }
+});
+
+test("the same error coming back after the fix was handed out is counted as not helped", async () => {
+  const { fake, env } = await signedIn();
+  fake.s.skills = [DATES];
+  const cwd = path.join(os.tmpdir(), "shop");
+  try {
+    await run("recall.mjs", { input: failure(cwd), env });
+    // the same error, its dates and line numbers moved on
+    const same = failure(cwd).error.replace("2026-11-30", "2026-12-01").replace("received 2026-12-01", "received 2026-12-02").replace(":12:5", ":14:5");
+    const again = await run("recall.mjs", { input: failure(cwd, { error: same }), env });
+    assert.equal(again.code, 0, again.err);
+    assert.deepEqual(fake.s.outcomes, [{ id: 9, helped: false }]);
+  } finally { fake.close(); }
+});
+
+test("another command passing, or one long after, says nothing", async () => {
+  const { fake, home, env } = await signedIn();
+  fake.s.skills = [DATES];
+  const cwd = path.join(os.tmpdir(), "shop");
+  try {
+    await run("recall.mjs", { input: failure(cwd), env });
+    await run("outcome.mjs", { input: passed(cwd, "ls -la"), env });
+    assert.deepEqual(fake.s.outcomes, [], "an unrelated command");
+    const file = path.join(home, "handed", "s1.json");
+    const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(file, JSON.stringify({ ...rec, at: Date.now() - 46 * 60_000 }));
+    await run("outcome.mjs", { input: passed(cwd, "npm test -- dates"), env });
+    assert.deepEqual(fake.s.outcomes, [], "after a sitting, nothing is said");
+  } finally { fake.close(); }
+});
+
+
+test("what is kept on the laptop holds no line of the error, and no secret from the command", async () => {
+  const { fake, home, env } = await signedIn();
+  fake.s.skills = [DATES];
+  try {
+    await run("recall.mjs", { input: failure(path.join(os.tmpdir(), "shop"),
+      { tool_input: { command: "API_KEY=sk-" + "ant-abcdefghijklmnop1234 npm test -- dates" } }), env });
+    const kept = fs.readFileSync(path.join(home, "handed", "s1.json"), "utf8");
+    assert.doesNotMatch(kept, /dates\.test|expected|abcdefghijklmnop/);
+    assert.match(JSON.parse(kept).sig, /^[0-9a-f]{64}$/);
+  } finally { await fake.close(); }
+});

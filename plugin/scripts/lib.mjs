@@ -50,6 +50,43 @@ export function removeFile(name) {
   fs.rmSync(file(name), { recursive: true, force: true });
 }
 
+// ── What was handed out for a failed command, so what happened next can be said (0.4.1) ────────────────────
+// One record a session: the skills handed to Claude for a failed command, that command, the commands the skills name,
+// and the error's first and last lines with their numbers taken out. That command (or one the skills name) passing
+// says they helped; the same error coming back says they did not. Kept for a sitting, 45 minutes.
+export const HANDED_FOR_MS = 45 * 60_000;
+const handedName = (session) => `handed/${String(session || "none").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80)}.json`;
+export const norm = (c) => String(c ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+
+export function errorSig(text) {
+  const lines = String(text ?? "").split("\n").map((l) => l.trim())
+    .filter((l) => l && !/^exit code \d+$/i.test(l) && !/^failed:?$/i.test(l));
+  const pick = (l) => norm(l).replace(/\d+/g, "#").slice(0, 200);
+  // kept as a hash: no line of the error is written to disk, secrets or not
+  return lines.length ? createHash("sha256").update(`${pick(lines[0])}|${pick(lines[lines.length - 1])}`).digest("hex") : "";
+}
+
+export function handed(session) {
+  const r = readJson(handedName(session));
+  return r && Date.now() - (r.at || 0) < HANDED_FOR_MS ? r : null;
+}
+export const setHanded = (session, record) => writeJson(handedName(session), { ...record, at: Date.now() });
+export const dropHanded = (session) => removeFile(handedName(session));
+
+/** Whether a command is the one the skills were handed for, or one they name (a fix often runs it differently, as
+ *  "TZ=UTC npm test -- dates" for "npm test -- dates"). Short commands must match whole. */
+export function sameWork(command, record) {
+  const c = norm(command);
+  if (!c || !record) return false;
+  const near = (a, b) => !!b && (a === b || (b.length >= 6 && a.includes(b)) || (a.length >= 6 && b.includes(a)));
+  return near(c, record.command) || (record.commands || []).some((k) => near(c, k));
+}
+
+/** Counted on each skill by Geniffy; quiet when it can't be reached or is from before outcomes. */
+export async function sayOutcome(ids, helped) {
+  await Promise.all((ids || []).map((id) => tool("skill_outcome", { id, helped }, { timeoutMs: 3000 }).catch(() => null)));
+}
+
 export const state = () => readJson("state.json") || {};
 export const setState = (patch) => writeJson("state.json", { ...state(), ...patch });
 

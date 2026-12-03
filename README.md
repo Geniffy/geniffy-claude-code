@@ -42,6 +42,7 @@ uses it instead of a sign-in. It reaches your own memory.
 | Claude finishes a turn | The exchange is saved to Geniffy in the background, who said what kept, so your words become facts about you and Claude's do not |
 | A fix works | When a test passes after the change, or you say it works, Geniffy keeps it as a skill: its steps, how to check it, and the line that proved it |
 | A command fails | The skills this project learned for that error are handed to Claude beside it, so a problem solved once is not solved again from zero |
+| The command passes after it | The skill counts as having helped; the same error coming back counts as not, and a fix that fails three times without helping retires |
 | Claude needs more | The memory tools that only read (`search`, `ask`, `fetch`, `profile`, `list_memories`, `skills`) run without asking; saving, correcting and forgetting ask first |
 
 Before a session opens, each skill is checked against the code on disk. A skill whose file or function is gone is

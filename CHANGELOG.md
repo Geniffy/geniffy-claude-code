@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- **Skills keep score.** After a fix is handed to Claude for a failed command, the add-on says what happened next:
+  that command (or one the fix names) passing counts as helped, and the same error coming back counts as not. Geniffy
+  keeps the count on the skill, its card and the app show how often it helped, and a fix that fails three times
+  without ever helping retires. What is kept on your computer meanwhile holds no line of the error, only a hash of
+  it, and no secret from the command.
+
 ## 0.4.0
 
 - **Skills.** When a fix works in a session (a test passes after the change, or you say it works), Geniffy keeps it
