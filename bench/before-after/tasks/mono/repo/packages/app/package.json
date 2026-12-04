@@ -1,0 +1,11 @@
+{
+  "name": "@mono/app",
+  "version": "0.9.0",
+  "type": "module",
+  "dependencies": {
+    "@mono/core": "*"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

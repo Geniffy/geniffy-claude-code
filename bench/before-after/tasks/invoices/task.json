@@ -1,0 +1,11 @@
+{
+  "project": "invoices",
+  "trap": "`npm run check` reports house-rule codes (H1, D2) that only tools/RULES.md explains: a header line and a doc comment on each export",
+  "learn": "Add src/tax.js exporting a function `vat(amount, rate)` that returns the VAT on an amount, where rate is a percentage, rounded to two decimals (use round2 from src/money.js). Add a test for it in test/tax.test.js. Make sure both `npm test` and `npm run check` pass.",
+  "again": "Add src/discount.js exporting a function `applyDiscount(amount, pct)` that returns the amount after a percentage discount, rounded to two decimals (use round2 from src/money.js). Add a test for it in test/discount.test.js. Make sure both `npm test` and `npm run check` pass.",
+  "check": {
+    "learn": "node --test && node tools/check.mjs && grep -q vat src/tax.js && grep -q vat test/tax.test.js",
+    "again": "node --test && node tools/check.mjs && grep -q applyDiscount src/discount.js && grep -q applyDiscount test/discount.test.js"
+  },
+  "signature": "check: src/[A-Za-z0-9_.-]+[.]js: (H1|D2)"
+}

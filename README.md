@@ -49,6 +49,9 @@ Before a session opens, each skill is checked against the code on disk. A skill 
 set aside and never handed out; if it comes back (you were on another branch) the skill does too, and if it is still
 gone a day later the skill retires.
 
+Does it save work? [bench/before-after](bench/before-after) is the test that asks: five small projects with a trap,
+Claude Code run on each with and without this add-on, and every result. Run it yourself.
+
 Geniffy learns the facts in each exchange and keeps each one with the line it came from and when it was said. A
 newer fact replaces an older one, and when nothing supports an answer, Claude is told to say so.
 

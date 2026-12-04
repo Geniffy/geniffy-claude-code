@@ -1,0 +1,8 @@
+{
+  "name": "mono",
+  "private": true,
+  "workspaces": ["packages/core", "packages/app"],
+  "scripts": {
+    "test": "npm test --workspaces --if-present"
+  }
+}

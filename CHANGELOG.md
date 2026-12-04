@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2
+
+- **A failure hidden behind a pipe gets its fix too.** A test run piped through `tail` (or ended with `|| true`) exits
+  with 0, so Claude Code reports it as passed and never told the add-on. The add-on now reads what such a command
+  printed: a traceback, an error line or failed tests count as a failure, and the fix this project learned for that
+  error is handed to Claude beside the output. Ordinary output asks Geniffy nothing.
+- The skills code is now the same file in every Geniffy add-on (Claude Code, Cursor, Codex, OpenCode).
+- `bench/before-after`: the before-and-after test, with its tasks and the harness, to run yourself.
+
 ## 0.4.1
 
 - **Skills keep score.** After a fix is handed to Claude for a failed command, the add-on says what happened next:

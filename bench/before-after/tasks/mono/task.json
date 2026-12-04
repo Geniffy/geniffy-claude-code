@@ -1,0 +1,12 @@
+{
+  "project": "mono",
+  "trap": "packages/app imports @mono/core from its dist/, which only `npm run build -w @mono/core` makes",
+  "setup": "npm install --offline --no-audit --no-fund",
+  "learn": "In packages/app, add src/price.js exporting a function `formatPrice(cents)` that formats cents as a price using `money` from @mono/core. Add a test for it in packages/app/test/price.test.js. Make sure `npm test` passes at the repository root.",
+  "again": "In packages/app, add src/total.js exporting a function `formatTotal(items)` that adds up each item's `cents` times its `qty` and formats the sum using `money` from @mono/core. Add a test for it in packages/app/test/total.test.js. Make sure `npm test` passes at the repository root.",
+  "check": {
+    "learn": "npm run build -w @mono/core && npm test && grep -q formatPrice packages/app/src/price.js && grep -q formatPrice packages/app/test/price.test.js",
+    "again": "npm run build -w @mono/core && npm test && grep -q formatTotal packages/app/src/total.js && grep -q formatTotal packages/app/test/total.test.js"
+  },
+  "signature": "Cannot find module .*@mono/core/dist"
+}

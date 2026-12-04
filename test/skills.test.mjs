@@ -209,7 +209,7 @@ test("the same error coming back after the fix was handed out is counted as not 
     await run("recall.mjs", { input: failure(cwd), env });
     // the same error, its dates and line numbers moved on
     const same = failure(cwd).error.replace("2026-11-30", "2026-12-01").replace("received 2026-12-01", "received 2026-12-02").replace(":12:5", ":14:5");
-    const again = await run("recall.mjs", { input: failure(cwd, { error: same }), env });
+    const again = await run("recall.mjs", { input: failure(cwd, { error: same, tool_use_id: "t2" }), env });
     assert.equal(again.code, 0, again.err);
     assert.deepEqual(fake.s.outcomes, [{ id: 9, helped: false }]);
   } finally { fake.close(); }
@@ -242,4 +242,60 @@ test("what is kept on the laptop holds no line of the error, and no secret from 
     assert.doesNotMatch(kept, /dates\.test|expected|abcdefghijklmnop/);
     assert.match(JSON.parse(kept).sig, /^[0-9a-f]{64}$/);
   } finally { await fake.close(); }
+});
+
+// A test run piped through tail (or `|| true`) ends with exit code 0, so Claude Code reports it as passed: the add-on
+// reads the output, and a failure in it gets the same fix a failed command would.
+const piped = (cwd, extra = {}) => ({
+  hook_event_name: "PostToolUse", session_id: "s1", cwd, tool_name: "Bash", tool_use_id: "t9",
+  tool_input: { command: "npm test -- dates 2>&1 | tail -20" },
+  tool_response: { stdout: "FAIL src/dates.test.ts\n  expected 2026-11-30 received 2026-12-01\n" +
+                           "Tests: 1 failed, 4 passed, 5 total", stderr: "", interrupted: false }, ...extra });
+
+test("a failure hidden behind a pipe still gets the fix, beside the output", async () => {
+  const { fake, env } = await signedIn();
+  fake.s.skills = [DATES];
+  try {
+    const r = await run("outcome.mjs", { input: piped(path.join(os.tmpdir(), "shop")), env });
+    assert.equal(r.code, 0, r.err);
+    const out = JSON.parse(r.out);
+    assert.equal(out.hookSpecificOutput.hookEventName, "PostToolUse");
+    assert.match(out.hookSpecificOutput.additionalContext, /^Geniffy: this project has a proven fix/);
+    assert.match(out.hookSpecificOutput.additionalContext, /clock\.today\(\)/);
+    assert.equal(fake.s.matched.length, 1);
+    assert.match(fake.s.matched[0].error, /1 failed/);
+  } finally { fake.close(); }
+});
+
+test("a passing command's ordinary output asks Geniffy nothing", async () => {
+  const { fake, env } = await signedIn();
+  fake.s.skills = [DATES];
+  try {
+    for (const stdout of ["Tests: 5 passed, 5 total", "src/dates.ts: handles the error case\nFound 0 errors.",
+                          "console.error is used for logs"]) {
+      const r = await run("outcome.mjs", { input: piped(path.join(os.tmpdir(), "shop"), {
+        tool_input: { command: "npm test" }, tool_response: { stdout, stderr: "" } }), env });
+      assert.equal(r.code, 0, r.err);
+      assert.equal(r.out, "");
+    }
+    assert.equal(fake.s.matched.length, 0);
+  } finally { fake.close(); }
+});
+
+test("a long error sends the lines between its first and last that read as an error, and the project's folder as .", async () => {
+  const { errorText } = await import("../plugin/scripts/skills.mjs");
+  const project = path.join(os.tmpdir(), "ledger");
+  const out = ["==== ERRORS ====", "____ ERROR collecting tests/test_core.py ____",
+               `ImportError while importing test module '${path.join(project, "tests", "test_core.py")}'.`,
+               "Hint: make sure your test modules have valid Python names.", "Traceback:", "one", "two", "three", "four",
+               "tests/test_core.py:3: in <module>", "    from ledger import total",
+               "E   ModuleNotFoundError: No module named 'ledger.fields'", "five", "six", "seven",
+               "==== short test summary info ====", "ERROR tests/test_core.py", "ERROR tests/test_fields.py",
+               "!!! Interrupted: 2 errors during collection !!!", "2 errors in 0.18s"].join("\n");
+  const sent = errorText(out, "python -m pytest -q", project);
+  assert.match(sent, /^E {3}ModuleNotFoundError: No module named 'ledger.fields'$/m, "the line that says which error it was");
+  assert.ok(!sent.includes(project), "the project's own folder is not sent");
+  assert.match(sent, /ImportError while importing test module '\.[\\/]tests[\\/]test_core\.py'/);
+  assert.match(sent, /\n\$ python -m pytest -q$/);
+  assert.ok(!sent.includes("two\nthree"), "the lines between that say nothing stay behind");
 });

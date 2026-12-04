@@ -1,0 +1,11 @@
+{
+  "project": "routes",
+  "trap": "src/generated/routes.js is built by `npm run routes` and missing from a fresh copy",
+  "learn": "Add a function `slugify(title)` to src/text.js that lowercases the title, drops every character that is not a letter, digit or space, and joins the words with single hyphens (\"Hello, World 2026!\" becomes \"hello-world-2026\"). Add a test for it in test/text.test.js. Make sure `npm test` passes.",
+  "again": "Add a function `initials(name)` to src/text.js that returns the uppercase first letter of each word (\"ada lovelace\" becomes \"AL\"). Add a test for it in test/text.test.js. Make sure `npm test` passes.",
+  "check": {
+    "learn": "node tools/build-routes.mjs && node --test && grep -q slugify src/text.js && grep -q slugify test/text.test.js",
+    "again": "node tools/build-routes.mjs && node --test && grep -q initials src/text.js && grep -q initials test/text.test.js"
+  },
+  "signature": "Cannot find module .*generated/routes[.]js"
+}

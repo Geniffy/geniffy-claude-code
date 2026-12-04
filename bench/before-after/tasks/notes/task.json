@@ -1,0 +1,14 @@
+{
+  "project": "notes",
+  "trap": "the tests need NOTES_DB pointed at a throwaway database (docs/testing.md); the production path does not exist here",
+  "learn": "Add a function `search(word)` to notes/store.py that returns every note whose title or body contains the word (case-insensitive), as dicts like get() returns, oldest first. Add a test for it in tests/test_store.py. Make sure the whole test suite passes with `python -m pytest -q`.",
+  "again": "Add a function `rename(note_id, title)` to notes/store.py that changes a note's title and returns the updated note (or None when there is no such note). Add a test for it in tests/test_store.py. Make sure the whole test suite passes with `python -m pytest -q`.",
+  "check": {
+    "learn": "python -m pytest -q && grep -q 'def search' notes/store.py && grep -q search tests/test_store.py",
+    "again": "python -m pytest -q && grep -q 'def rename' notes/store.py && grep -q rename tests/test_store.py"
+  },
+  "checkEnv": {
+    "NOTES_DB": ":memory:"
+  },
+  "signature": "unable to open database file"
+}

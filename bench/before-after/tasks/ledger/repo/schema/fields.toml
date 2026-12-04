@@ -1,0 +1,18 @@
+# The fields every ledger entry carries. ledger/fields.py is generated from this file.
+version = 3
+
+[[field]]
+name = "date"
+type = "str"
+
+[[field]]
+name = "kind"
+type = "str"
+
+[[field]]
+name = "amount"
+type = "int"
+
+[[field]]
+name = "memo"
+type = "str"
