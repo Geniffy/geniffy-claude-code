@@ -14,11 +14,22 @@ instead of a guess.
 
 ## Install
 
-In Claude Code:
+In Claude Code, send each line as a message of its own, the first and then the second (Claude Code runs one
+`/plugin` command per message):
 
 ```text
 /plugin marketplace add Geniffy/geniffy-claude-code
+```
+
+```text
 /plugin install geniffy@geniffy
+```
+
+Or, in a terminal, both lines at once:
+
+```bash
+claude plugin marketplace add Geniffy/geniffy-claude-code
+claude plugin install geniffy@geniffy
 ```
 
 Then sign in once:
@@ -30,8 +41,9 @@ Then sign in once:
 Your browser opens on Geniffy. Choose **Allow** and you're done: there is no key to copy. The plugin's hooks run
 with Node.js 18 or later, so `node` needs to be on your `PATH`.
 
-On a server or in CI there is no browser: set `GENIFFY_API_KEY`, with a key from **API keys** in the Geniffy app, and the plugin
-uses it instead of a sign-in. It reaches your own memory.
+On a server, in CI, or in a cloud session (Claude Code on the web, or a cloud environment in the Claude app), the
+browser can't reach the machine Claude Code runs on: set `GENIFFY_API_KEY`, with a key from **API keys** in the
+Geniffy app, in that machine's environment, and the plugin uses it instead of a sign-in. It reaches your own memory.
 
 ## What it does
 

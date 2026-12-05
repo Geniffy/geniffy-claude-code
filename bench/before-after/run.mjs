@@ -24,6 +24,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readsFailed } from "../../plugin/scripts/skills.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
@@ -159,8 +160,9 @@ function runClaude({ prompt, cwd, plugin, env, logFile, signature }) {
 
 // What a session did, from Claude Code's stream: each Bash command and whether it failed, every tool call, and the
 // totals Claude Code reports at the end. A command whose output shows the task's trap (its own error) counts as a
-// trap hit and as failed, even when a pipe such as `| tail` hid its exit code. Geniffy's help shows as its own words
-// in the stream.
+// trap hit. A command failed when it ended above zero, showed the trap, or printed what reads as a failure (the same
+// reading the add-on makes): a pipe such as `| tail` hides the exit code and can cut the trap's own line off, so its
+// output decides. Geniffy's help shows as its own words in the stream.
 const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((b) => (typeof b === "string" ? b : b?.text || "")).join("\n") : "");
 
 function measure(stream, signature) {
@@ -186,8 +188,9 @@ function measure(stream, signature) {
       for (const c of content) {
         if (c.type !== "tool_result" || !calls.has(c.tool_use_id)) continue;
         const call = calls.get(c.tool_use_id);
-        call.trap = !!trap && trap.test(textOf(c.content).split(String.fromCharCode(92)).join("/"));   // Windows paths read as /
-        call.failed = c.is_error === true || call.trap;
+        const said = textOf(c.content);
+        call.trap = !!trap && trap.test(said.split(String.fromCharCode(92)).join("/"));   // Windows paths read as /
+        call.failed = c.is_error === true || call.trap || readsFailed(said);
         if (call.trap) m.trap_hits += 1;
         if (call.failed) m.failed_commands += 1;
         m.commands.push(call);

@@ -46,5 +46,10 @@ with every command each session ran.
 
 ## Results
 
+The latest, [2026-12-04-haiku](results/2026-12-04-haiku.md) (Claude Code on Haiku 5.5, each project's second piece
+of work 6 times each way): with the add-on, 55% fewer runs into the trap, 24% fewer failed commands and 15% fewer
+tool calls, in about the same time (a median of 23 seconds against 24), and the work passed in all 30 sessions both
+ways. The fix was handed over at the error in every session of the one project where the first session left a skill.
+
 See [results/](results/) for every report. What the test found is written up on
 [docs.geniffy.com/recall/skills](https://docs.geniffy.com/recall/skills#the-before-and-after-test).
