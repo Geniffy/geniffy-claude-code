@@ -1,5 +1,11 @@
-// /geniffy:status. Whether this computer is signed in, whether saving is on, and what happened last.
-import { call, credentials, state } from "./lib.mjs";
+// /geniffy:status. Whether this computer is signed in, whether saving is on, and what happened last. 0.5: and when
+// this folder is one Claude Code was never told to trust, that Geniffy is off in it.
+import { call, credentials, state, trusted } from "./lib.mjs";
+
+if (credentials() && !trusted(process.cwd())) {
+  console.log("Geniffy is off in this folder: Claude Code was never told to trust it, so nothing is saved or recalled " +
+              "here. Open the folder in Claude Code once and trust it, or set GENIFFY_API_KEY on a server or in CI.");
+}
 
 const creds = credentials();
 if (!creds) {

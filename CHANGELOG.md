@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.0
+
+- **What did not work, kept.** Geniffy now keeps a fix a session tried that did not work: what was tried, what it was
+  for, why it failed and what worked instead. The next session's briefing says so ("Tried before and did not work"),
+  it comes beside the fix that worked when the same error appears, and Claude is told before it runs the same command
+  again. The warning never stops the command; a test run or a look around is never warned about, and each attempt is
+  warned about once a session. On your computer only each attempt's id and the commands it ran are kept, never what
+  it says.
+- **An error cut short still finds its fix.** A long tool output is saved with the lines between its start and end
+  that say which error it was, so a test run piped through `tail` is learned and matched by its error.
+- **Checked against the code.** Attempts are checked against the code like skills: one whose file is gone is set
+  aside, and retires if it stays gone.
+- **Folders you never trusted.** In a folder Claude Code was never told to trust (a script running Claude over code it
+  was handed), Geniffy saves nothing and recalls nothing, unless the computer has `GENIFFY_API_KEY` or it is a Claude
+  Code cloud session.
+- **A key reaches the memory tools too.** With `GENIFFY_API_KEY` set, the memory tools connect with the key, so a
+  server, CI or a cloud session has the tools as well as the hooks (Claude Code runs no sign-in helper in a folder it
+  has not trusted).
+- **One commit for a whole team.** The README shows the `.claude/settings.json` that turns the add-on on for everyone
+  who opens the repository, cloud sessions included.
+
 ## 0.4.2
 
 - **A failure hidden behind a pipe gets its fix too.** A test run piped through `tail` (or ended with `|| true`) exits

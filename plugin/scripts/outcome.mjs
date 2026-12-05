@@ -5,11 +5,11 @@
 //   - It passed: if Geniffy handed Claude skills for a failed command in this session and this is that command (or
 //     one the skills name), they helped, and Geniffy counts it on them.
 // When nothing was handed out and the output reads fine (nearly always), it is one file read.
-import { hookInput, projectName, reply } from "./lib.mjs";
+import { hookInput, projectName, reply, trusted } from "./lib.mjs";
 import { onFailure, onSuccess, readsFailed } from "./skills.mjs";
 
 const input = await hookInput();
-if (input.tool_name !== "Bash") process.exit(0);
+if (input.tool_name !== "Bash" || !trusted(input.cwd)) process.exit(0);
 const r = input.tool_response ?? {};
 const text = typeof r === "string" ? r : [r.stdout, r.stderr].filter((t) => typeof t === "string" && t.trim()).join("\n");
 const command = String(input.tool_input?.command ?? "");

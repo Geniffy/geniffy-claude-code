@@ -26,7 +26,8 @@ function run(script, { input = {}, args = [], env, onStdout } = {}) {
 async function setup(opts) {
   const fake = await startFake(opts);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "geniffy-cc-"));
-  const env = { ...process.env, GENIFFY_API_URL: fake.base, GENIFFY_PLUGIN_HOME: home, GENIFFY_NO_BROWSER: "1" };
+  const env = { ...process.env, GENIFFY_API_URL: fake.base, GENIFFY_PLUGIN_HOME: home, GENIFFY_NO_BROWSER: "1",
+                CLAUDE_CONFIG_DIR: home, CLAUDE_CODE_REMOTE: "" };   // no Claude Code settings here: trust as before
   const creds = () => JSON.parse(fs.readFileSync(path.join(home, "credentials.json"), "utf8"));
   return { fake, home, env, creds };
 }

@@ -13,6 +13,9 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
     // set skills (an array) to answer the skills tools, as a Geniffy with skills does: a skill with `only` is matched
     // only by an error holding those words
     skills: null, matched: [], listed: [], checked: [], outcomes: [],
+    // set attempts (an array) beside skills, as a Geniffy 3.10 does: fixes tried before that did not work, matched by
+    // `only` the same way; left null, the skills tool sends none, as a Geniffy from before 3.10
+    attempts: null,
   };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, base);
@@ -124,12 +127,14 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
             s.checked.push(args);
             return toolResult({ id: args.id, status: "current", review: args.ok ? "live" : "parked", missing: args.missing || [] });
           }
+          const tried = s.attempts === null ? {} : { attempts: s.attempts };
           if (args.error) {
             s.matched.push(args);
-            return toolResult({ skills: s.skills.filter((k) => !k.only || args.error.includes(k.only)) });
+            const fits = (k) => !k.only || args.error.includes(k.only);
+            return toolResult({ skills: s.skills.filter(fits), ...(tried.attempts ? { attempts: tried.attempts.filter(fits) } : {}) });
           }
           s.listed.push(args);
-          return toolResult({ skills: s.skills });
+          return toolResult({ skills: s.skills, ...tried });
         }
         if (name === "remember") {
           if (!s.scope.includes("memory:write")) return json(200, { jsonrpc: "2.0", id: rid, error: { code: -32602, message: "Unknown tool" } });

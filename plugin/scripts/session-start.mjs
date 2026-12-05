@@ -3,13 +3,27 @@
 // happened last time, then the memories, each dated. Where the briefing is not there yet (an older Geniffy), what
 // Geniffy remembers about the person and this project, as before. Quiet when there is nothing to say.
 // 0.4: before the briefing, this project's skills are checked against the code on disk, so a skill for code that has
-// gone is never handed out (skillcheck.mjs).
-import { credentials, hookInput, projectName, reply, setState, state, sweepTurns, tool } from "./lib.mjs";
-import { checkSkills } from "./skillcheck.mjs";
+// gone is never handed out (skills.mjs). 0.5: its attempts that did not work too, and the live ones are kept for the
+// warning before the same command runs again; and in a folder Claude Code was never told to trust (a script running
+// Claude over code it was handed), Geniffy stays out of the session unless this computer has GENIFFY_API_KEY.
+import { credentials, hookInput, projectName, reply, setState, state, sweepTurns, tool, trusted } from "./lib.mjs";
+import { checkSkills } from "./skills.mjs";
 
 const input = await hookInput();
 const project = projectName(input.cwd);
 sweepTurns();
+
+if (credentials() && !trusted(input.cwd)) {
+  reply({
+    hookSpecificOutput: {
+      hookEventName: "SessionStart",
+      additionalContext: "Geniffy memory is off in this folder: Claude Code was never told to trust it, so nothing is " +
+        "saved from this session and nothing is recalled into it. If the user asks, they can open the folder in Claude " +
+        "Code once and trust it, or set GENIFFY_API_KEY for a server or CI.",
+    },
+  });
+  process.exit(0);
+}
 
 function signedOut() {
   const today = new Date().toISOString().slice(0, 10);

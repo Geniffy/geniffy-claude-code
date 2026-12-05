@@ -6,7 +6,7 @@
 // transcript (an older Claude Code), the turn's prompts and Claude's last reply go, as before.
 import {
   batches, canSave, exchange, hookInput, markSaved, projectName, readJson, removeFile, sessionMessages, setState, tool,
-  turnFile, unsaved, worthSaving,
+  trusted, turnFile, unsaved, worthSaving,
 } from "./lib.mjs";
 
 const input = await hookInput();
@@ -15,8 +15,9 @@ const turn = readJson(name);
 removeFile(name);
 
 const session = input.session_id ? String(input.session_id).slice(0, 200) : null;
-if (!canSave()) {
-  // paused, signed out, or allowed to read only: what happened meanwhile is never sent, not even later
+if (!canSave() || !trusted(input.cwd || turn?.cwd)) {
+  // paused, signed out, allowed to read only, or a folder Claude Code was never told to trust (0.5): what happened
+  // meanwhile is never sent, not even later
   const skipped = session && input.transcript_path ? unsaved(session, input.transcript_path) : null;
   if (skipped) markSaved(session, skipped.upTo);
 } else {

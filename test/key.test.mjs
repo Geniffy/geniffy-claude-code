@@ -33,7 +33,8 @@ async function world() {
   const fake = await startFake();
   fake.s.key = KEY;
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "geniffy-key-"));
-  return { fake, home, env: { ...process.env, GENIFFY_API_URL: fake.base, GENIFFY_PLUGIN_HOME: home, GENIFFY_API_KEY: KEY } };
+  return { fake, home, env: { ...process.env, GENIFFY_API_URL: fake.base, GENIFFY_PLUGIN_HOME: home, GENIFFY_API_KEY: KEY,
+                                CLAUDE_CONFIG_DIR: home } };
 }
 
 test("a key stands in for a sign-in, and nothing is written to disk", async () => {

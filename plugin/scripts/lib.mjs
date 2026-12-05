@@ -36,7 +36,9 @@ export function writeJson(name, value) {
 // Prompts left behind by turns that never finished, a couple of days old, are cleared out, and where old
 // sessions' saves stopped, after a month.
 export function sweepTurns(olderThanMs = 2 * 24 * 3600_000) {
-  for (const [dir, age] of [[file("turns"), olderThanMs], [file("cursors"), 30 * 24 * 3600_000]]) {
+  // 0.5: and what a session was warned about or handed (skills.mjs), after the same couple of days
+  for (const [dir, age] of [[file("turns"), olderThanMs], [file("cursors"), 30 * 24 * 3600_000],
+                            [file("warned"), olderThanMs], [file("handed"), olderThanMs]]) {
     try {
       for (const f of fs.readdirSync(dir)) {
         const p = path.join(dir, f);
@@ -63,6 +65,36 @@ export class NotSignedIn extends Error {
 
 // On a server or in CI there is no browser: a key from the Geniffy app works instead of a sign-in, and is used first.
 export const apiKey = () => (process.env.GENIFFY_API_KEY || "").trim();
+
+// ── trust ───────────────────────────────────────────────────────────────────────────────────────────────
+// Claude Code asks once per folder whether to trust it, and every session you open yourself is in a folder you
+// trusted. A session in a folder nobody ever trusted is a script running Claude over code it was handed (a pull
+// request, a download): that is where instructions planted in a repository come from, so Geniffy saves nothing from
+// it and hands it nothing, unless this computer was given a key on purpose (GENIFFY_API_KEY: a server, CI, a cloud
+// session) or it is a Claude Code cloud session. When Claude Code's own settings can't be read, as before.
+const sameDir = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+const slashes = (p) => String(p).replace(/\\/g, "/").replace(/\/+$/, "");
+
+export function trusted(cwd) {
+  if (apiKey() || process.env.CLAUDE_CODE_REMOTE === "true") return true;
+  let projects;
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), ".claude.json"), "utf8"));
+    projects = config && typeof config.projects === "object" ? config.projects : null;
+  } catch {
+    return true;
+  }
+  if (!projects) return true;
+  const said = Object.entries(projects).map(([dir, v]) => [slashes(dir), v?.hasTrustDialogAccepted === true]);
+  let dir = slashes(path.resolve(cwd || process.cwd()));
+  if (sameDir(dir, slashes(os.homedir()))) return true;   // Claude Code does not keep trust for the home folder itself
+  for (;;) {
+    if (said.some(([d, yes]) => yes && sameDir(d, dir))) return true;
+    const up = slashes(path.posix.dirname(dir));
+    if (!up || up === dir || up === ".") return false;
+    dir = up;
+  }
+}
 
 export const credentials = () => (apiKey() ? { api_key: true, scope: SCOPES } : readJson("credentials.json"));
 
@@ -262,6 +294,31 @@ export function clip(text, n) {
   return `${s.slice(0, head).trimEnd()}\n[… ${s.length - n} characters cut …]\n${s.slice(s.length - (n - head)).trimStart()}`;
 }
 
+// A tool's long output, kept as its start and its end and, from what is cut between them, the lines that say which
+// error it was (pytest prints "E   app.db.SchemaMismatch: ..." in the middle of a long run), in up to a quarter of the
+// room: a failure cut short still says what failed, so Geniffy learns the error and the same error finds its fix.
+const ERROR_LINE_IN_OUTPUT = /^\s*E\s{2,}\S|\b\w*(Error|Exception)\b\s*:|^\s*(FAIL(ED)?|ERROR)\b|\bfatal\b|\bpanic\b/i;
+
+export function clipOutput(text, n) {
+  const s = String(text || "").trim();
+  if (s.length <= n) return s;
+  const room = Math.floor(n / 4);
+  const head = Math.floor(((n - room) * 2) / 3);
+  const tail = n - room - head;
+  const errors = [];
+  let used = 0;
+  for (const raw of s.slice(head, s.length - tail).split("\n")) {
+    const line = raw.trim().slice(0, 300);
+    if (!line || !ERROR_LINE_IN_OUTPUT.test(line) || errors.includes(line)) continue;
+    if (used + line.length + 1 > room) break;
+    errors.push(line);
+    used += line.length + 1;
+  }
+  if (!errors.length) return clip(s, n);
+  return `${s.slice(0, head).trimEnd()}\n[… ${s.length - head - tail} characters cut; the lines among them that read as errors:]\n` +
+    `${errors.join("\n")}\n[…]\n${s.slice(s.length - tail).trimStart()}`;
+}
+
 function said(text) {
   const plain = String(text || "").replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "");
   const code = plain.replace(/```[\s\S]*?(?:```|$)/g, (block) => clip(block, CODE));
@@ -310,7 +367,7 @@ export function sessionMessages(lines) {
           const t = said(b.text);
           if (t) add({ role: "user", content: t });
         } else if (b?.type === "tool_result" && !OWN.test(names.get(b.tool_use_id) || "")) {
-          const t = clip(scrub(blocksText(b.content)), RESULT) || "(no output)";
+          const t = clipOutput(scrub(blocksText(b.content)), RESULT) || "(no output)";
           add({ role: "tool", name: names.get(b.tool_use_id) || "tool", content: b.is_error ? `Failed: ${t}` : t });
         }
       }

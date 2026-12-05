@@ -3,6 +3,9 @@
     "memory": {
       "type": "http",
       "url": "https://api.geniffy.com/mcp",
+      "headers": {
+        "X-Geniffy-Key": "${GENIFFY_API_KEY:-}"
+      },
       "headersHelper": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/headers.mjs\""
     }
   }

@@ -3,12 +3,12 @@
 // problem solved once is not solved again from zero. Read only and quick. Quiet when there is nothing to hand over:
 // no sign-in, no skill that fits, or a Geniffy from before skills. The matching, and what is kept on this computer
 // meanwhile (a hash of the error, never its lines), is in skills.mjs, the same in every Geniffy plugin.
-import { credentials, hookInput, projectName, reply } from "./lib.mjs";
+import { credentials, hookInput, projectName, reply, trusted } from "./lib.mjs";
 import { onFailure } from "./skills.mjs";
 
 const input = await hookInput();
 const failed = String(input.error ?? "");
-if (!credentials() || input.is_interrupt || input.tool_name !== "Bash" || !failed.trim()) process.exit(0);
+if (!credentials() || input.is_interrupt || input.tool_name !== "Bash" || !failed.trim() || !trusted(input.cwd)) process.exit(0);
 
 const hand = await onFailure({
   session: input.session_id, project: projectName(input.cwd), command: input.tool_input?.command, output: failed,

@@ -27,7 +27,8 @@ function run(script, { input = {}, env } = {}) {
 async function signedIn() {
   const fake = await startFake();
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "geniffy-cc-k-"));
-  const env = { ...process.env, GENIFFY_API_URL: fake.base, GENIFFY_PLUGIN_HOME: home, GENIFFY_NO_BROWSER: "1" };
+  const env = { ...process.env, GENIFFY_API_URL: fake.base, GENIFFY_PLUGIN_HOME: home, GENIFFY_NO_BROWSER: "1",
+                CLAUDE_CONFIG_DIR: home, CLAUDE_CODE_REMOTE: "" };   // no Claude Code settings here: trust as before
   const access = "gnf_at_test";
   fake.s.access.set(access, { exp: Date.now() + 3600_000, family: "f" });
   fs.writeFileSync(path.join(home, "credentials.json"), JSON.stringify({
