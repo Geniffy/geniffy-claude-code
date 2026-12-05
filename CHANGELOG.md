@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- **A command on any line is seen.** The warning before a command that did not work before now reads every command
+  a line runs, on each of its lines and after `&&`, `||` or `;`: Claude had run `python manage.py migrate` on the
+  third line of a script, and it was missed. A fix run together with its test is not taken for a test run.
+
 ## 0.5.0
 
 - **What did not work, kept.** Geniffy now keeps a fix a session tried that did not work: what was tried, what it was

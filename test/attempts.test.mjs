@@ -12,7 +12,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { startFake } from "./fake-geniffy.mjs";
 import { clipOutput } from "../plugin/scripts/lib.mjs";
-import { commandKey, isCheck, sameCommand } from "../plugin/scripts/skills.mjs";
+import { commandKey, commandKeys, isCheck, sameCommand } from "../plugin/scripts/skills.mjs";
 
 const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts");
 
@@ -127,6 +127,10 @@ test("at session start the attempts are checked and kept; the same command is wa
       assert.equal(quiet.code, 0);
       assert.equal(quiet.out, "", `${command}: nothing to say`);
     }
+    // 0.5.1: the command on a later line of a script, as Claude ran it on live Geniffy (5 Dec)
+    const script = "export SHIPMENTS_DB=\"$(mktemp -d)/t.db\"\npython - <<'EOF'\nimport sqlite3\nEOF\npython manage.py migrate && python -m pytest -q";
+    const inScript = await run("pretool.mjs", { input: before(dir, script, "s4"), env });
+    assert.ok(JSON.parse(inScript.out).hookSpecificOutput.additionalContext.includes(LINE), "found on the script's third line");
   } finally {
     await fake.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -139,6 +143,11 @@ test("a command is compared by what it runs, as Geniffy compares it", () => {
   assert.ok(!sameCommand("python manage.py migrate", "python manage.py runserver"));
   assert.ok(!sameCommand("npm ci", "npm install"));
   assert.ok(isCheck("python -m pytest -q | tail -8") && isCheck("git status --short") && !isCheck("npm ci"));
+  // every command of a line counts: a fix run with its test is not a check, and a script's later lines are read
+  assert.ok(!isCheck("python tools/make_fixture.py && python -m pytest -q") && isCheck("git status; ls"));
+  assert.deepEqual(commandKeys("cd app\nexport X=1\npython manage.py migrate 2>&1 | tail -3\npytest -q"),
+                   ["python manage.py migrate", "pytest -q"]);
+  assert.ok(sameCommand("python - <<'EOF'\nprint(1)\nEOF\npython manage.py migrate", "python manage.py migrate"));
 });
 
 // ----------------------------------------------------------------------------- trust
