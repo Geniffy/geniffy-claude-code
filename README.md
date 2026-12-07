@@ -49,12 +49,13 @@ memory tools. It reaches your own memory.
 ### For a whole team
 
 Commit this as `.claude/settings.json` in the repository. Claude Code offers to install the add-on to everyone who
-opens the repository and trusts it, and cloud sessions on the repository install it as they start:
+opens the repository and trusts it, cloud sessions on the repository install it as they start, and `autoUpdate`
+keeps everyone on the latest version without anyone having to remember:
 
 ```json
 {
   "extraKnownMarketplaces": {
-    "geniffy": { "source": { "source": "github", "repo": "Geniffy/geniffy-claude-code" } }
+    "geniffy": { "source": { "source": "github", "repo": "Geniffy/geniffy-claude-code" }, "autoUpdate": true }
   },
   "enabledPlugins": { "geniffy@geniffy": true }
 }
@@ -62,19 +63,37 @@ opens the repository and trusts it, and cloud sessions on the repository install
 
 Each person still signs in once with `/geniffy:login`; a cloud environment gets `GENIFFY_API_KEY` instead.
 
+### Updating
+
+Claude Code updates add-ons from marketplaces outside Anthropic's only when it is told to, so an add-on installed
+without the team settings above stays on the version it was installed at. To update by hand, in a terminal:
+
+```bash
+claude plugin marketplace update geniffy
+claude plugin update geniffy@geniffy
+```
+
+Then restart Claude Code. `/plugin` shows the version you are on. To have it update itself, turn on auto-update for
+the `geniffy` marketplace under `/plugin`, Marketplaces.
+
 ## What it does
 
 | When | What happens |
 | --- | --- |
 | A session starts | Claude gets a short summary: what lasts about you, what is going on now, and what was said before about this project |
-| You send a message | It is kept on your computer until Claude finishes the turn |
-| Claude finishes a turn | The exchange is saved to Geniffy in the background, who said what kept, so your words become facts about you and Claude's do not |
+| You send a message | It is kept on your computer until Claude finishes the turn. When what you asked bears on a fix this project proved, or one it tried that didn't work, Claude gets it with your message, once a session |
+| Claude finishes a turn | The exchange is saved to Geniffy in the background, who said what kept, so your words become facts about you and Claude's do not. Your Sessions page in the Geniffy app shows each session: its prompts, every command and edit, what failed, the model, the branch and the commits made, and what it taught |
 | A fix works | When a test passes after the change, or you say it works, Geniffy keeps it as a skill: its steps, how to check it, and the line that proved it |
 | A fix doesn't work | When a fix is tried and doesn't solve the problem (the command fails, or the same test still fails after it), Geniffy keeps that too: what was tried, why it didn't work and what worked instead. The next session's briefing opens with it |
 | A command fails | The skills this project learned for that error are handed to Claude beside it, with what was tried for it before and didn't work, so a problem solved once is not solved again from zero |
 | Claude is about to run a command that didn't work before | Claude is told first, with why and what worked instead. Nothing is stopped: the command runs as usual if Claude still wants it, and each one is mentioned once a session |
+| Claude is about to change a file the project learned about | When a fix that didn't work changed that file, or one of the project's rules names it ("never hand-edit `src/v4.css`"), Claude is told before the edit, once a session. Nothing is stopped |
 | The command passes after it | The skill counts as having helped; the same error coming back counts as not, and a fix that fails three times without helping retires |
-| Claude needs more | The memory tools that only read (`search`, `ask`, `fetch`, `profile`, `list_memories`, `skills`) run without asking; saving, correcting and forgetting ask first |
+| Claude needs more | The memory tools that only read (`search`, `ask`, `fetch`, `profile`, `list_memories`, `skills`, `sessions`) run without asking; saving, correcting and forgetting ask first. `sessions` finds what earlier sessions on the project did |
+
+In the Geniffy app, **Skills, Review** lists what sessions taught lately that nobody has looked at: approve one, put
+it in your own words, or reject it so it is never handed out again. A team that wants a person to approve each new
+skill, fix that didn't work and rule before any agent gets it turns on **Approve before agents use them** there.
 
 Before a session opens, each skill, and each fix that didn't work, is checked against the code on disk. One whose
 file or function is gone is set aside and never handed out; if it comes back (you were on another branch) it does
@@ -96,19 +115,27 @@ newer fact replaces an older one, and when nothing supports an answer, Claude is
 | `/geniffy:pause`, `/geniffy:resume` | Stop or restart saving. Sessions still start with what Geniffy remembers |
 | `/geniffy:remember <text>` | Save something on purpose |
 | `/geniffy:recall <question>` | Ask your memory, with sources |
+| `/geniffy:agents-md` | Write what this project learned (its proven fixes, what didn't work, its rules) into `AGENTS.md`, which every coding tool reads, between two marker lines. Run it again to bring the section up to date; the commit is yours |
 | `/geniffy:logout` | Sign out on this computer |
 
 ## What stays on your computer
 
 - **Secrets.** API keys, tokens, passwords, connection-string passwords and private keys are removed before anything
   is saved, matched by shape (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`, `password: …` and more).
-- **Code.** Code blocks are left out: your repository holds your code, and the memory holds what was decided.
+- **Code.** A long code block is cut short (about 1,200 characters are kept): your repository holds your code, and
+  the memory holds what was decided. [What the plugin sends](https://docs.geniffy.com/mcp/what-claude-code-sends)
+  lists every moment exactly.
 - **Commands.** Slash commands aren't saved.
 - **Failed commands.** Only the error's first and last lines and the command are sent to find a skill, with secrets
   removed first, and nothing is saved from it.
 - **The skill check.** It reads your files and runs `git` on your computer; only which names were missing is sent.
 - **Fixes that didn't work.** To warn before one runs again, only each one's number and the commands it ran (secrets
   removed) are kept on your computer; what it says stays in Geniffy and is fetched only when a command matches.
+- **Files a fix or a rule names.** To speak before an edit, only the file names and each one's number are kept on your
+  computer; what it says is fetched only when Claude is about to change that file.
+- **The session's details.** Each save also sends Claude Code's version, the model, the branch, the commit the folder
+  is on, where the repository lives (with any token in its address removed) and the commits made since the last save,
+  for your Sessions page. Nothing else from git is sent.
 - **Folders you never trusted.** In a folder Claude Code was never told to trust (a script running Claude over code it
   was handed), nothing is saved and nothing is recalled, unless the computer has `GENIFFY_API_KEY` or it is a Claude
   Code cloud session.

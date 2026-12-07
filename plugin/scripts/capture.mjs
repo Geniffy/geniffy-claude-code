@@ -5,8 +5,8 @@
 // goes into one note for the whole session (its id is sent along), under the project it was in. Without a
 // transcript (an older Claude Code), the turn's prompts and Claude's last reply go, as before.
 import {
-  batches, canSave, exchange, hookInput, markSaved, projectName, readJson, removeFile, sessionMessages, setState, tool,
-  trusted, turnFile, unsaved, worthSaving,
+  batches, canSave, exchange, gitInfo, hookInput, markSaved, projectName, readJson, removeFile, sessionHead,
+  sessionInfo, sessionMessages, setSessionHead, setState, tool, trusted, turnFile, unsaved, worthSaving,
 } from "./lib.mjs";
 
 const input = await hookInput();
@@ -28,13 +28,22 @@ if (!canSave() || !trusted(input.cwd || turn?.cwd)) {
   try {
     if (messages.length && worthSaving(messages)) {
       const parts = batches(messages);
+      // 0.6: what only Claude Code sees of the session goes with its first part (the Sessions page)
+      const info = fresh ? sessionInfo(fresh.lines) : {};
+      const repo = session ? gitInfo(input.cwd || turn?.cwd, sessionHead(session)) : null;
+      const meta = { tool: "claude-code", ...(info.version ? { tool_version: info.version } : {}),
+                     ...(info.model ? { model: info.model } : {}), ...(info.branch ? { branch: info.branch } : {}),
+                     ...(repo ? { head: repo.head, ...(repo.remote ? { remote: repo.remote } : {}),
+                                  ...(repo.commits.length ? { commits: repo.commits } : {}) } : {}) };
       for (const [i, part] of parts.entries()) {
         const args = { messages: part.map(({ line, ...m }) => m), title: `Claude Code: ${project}`, project };
         if (session) args.session = session;
+        if (session && i === 0) args.session_meta = meta;
         await tool("remember", args, { timeoutMs: 30000 });
         // saved up to the first line the next part starts with: after a failure, only what is left goes again
         if (fresh) markSaved(session, fresh.from + (i + 1 < parts.length ? parts[i + 1][0].line : fresh.lines.length));
       }
+      if (session && repo) setSessionHead(session, repo.head);
       setState({ last_saved_at: new Date().toISOString(), last_saved_project: project, last_error: null });
     } else if (fresh) {
       markSaved(session, fresh.upTo); // nothing worth a memory: not read again

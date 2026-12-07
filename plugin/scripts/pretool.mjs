@@ -1,19 +1,32 @@
-// PreToolUse on Bash, before a command runs: when an earlier session on this project tried the same command and it did
-// not fix what it was run for, Claude is told so, with why and what worked instead, before it runs it again. It never
-// stops the command and never answers for the person: Claude Code's own permission flow goes on exactly as before.
-// Nearly always this is one file read and nothing is said (skills.mjs beforeCommand); a test run or a look around is
-// never warned about, and each attempt is warned about once a session.
+// PreToolUse, before Claude runs a command or changes a file. It never stops anything and never answers for the
+// person: Claude Code's own permission flow goes on exactly as before.
+//   Bash    when an earlier session on this project tried the same command and it did not fix what it was run for,
+//           Claude is told so, with why and what worked instead (skills.mjs beforeCommand). A test run or a look
+//           around is never warned about.
+//   an edit 0.6: when the file was changed by an attempt that did not work, or one of the project's rules names it,
+//           Claude is told before it changes it (moments.mjs beforeEdit).
+// Each is said once a session, and nearly always this is one small file read and nothing is said.
 import { credentials, hookInput, projectName, reply, trusted } from "./lib.mjs";
+import { beforeEdit, namesFile } from "./moments.mjs";
 import { beforeCommand, keptAttempts } from "./skills.mjs";
 
+const EDITS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const input = await hookInput();
-const command = String(input.tool_input?.command ?? "");
 const project = projectName(input.cwd);
-// the cheap look first: a project with nothing that failed before (nearly every command) reads one small file and stops
-if (input.tool_name !== "Bash" || !command.trim() || !keptAttempts(project).length) process.exit(0);
-if (!credentials() || !trusted(input.cwd)) process.exit(0);
+let said = null;
 
-const warn = await beforeCommand({ session: input.session_id, project, command }).catch(() => null);
-if (warn) {
-  reply({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: warn.text }, systemMessage: warn.notice });
+if (input.tool_name === "Bash") {
+  const command = String(input.tool_input?.command ?? "");
+  // the cheap look first: a project with nothing that failed before (nearly every command) reads one small file
+  if (!command.trim() || !keptAttempts(project).length) process.exit(0);
+  if (!credentials() || !trusted(input.cwd)) process.exit(0);
+  said = await beforeCommand({ session: input.session_id, project, command }).catch(() => null);
+} else if (EDITS.has(input.tool_name)) {
+  const file = String(input.tool_input?.file_path ?? input.tool_input?.notebook_path ?? "");
+  if (!file || !namesFile(project, file, input.cwd).length) process.exit(0);
+  if (!credentials() || !trusted(input.cwd)) process.exit(0);
+  said = await beforeEdit({ session: input.session_id, project, file, cwd: input.cwd }).catch(() => null);
+}
+if (said) {
+  reply({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: said.text }, systemMessage: said.notice });
 }

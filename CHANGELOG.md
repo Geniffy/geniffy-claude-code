@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0
+
+- **Every session, on your Sessions page.** Each save now says what only Claude Code sees of the session: its version,
+  the model, the branch, the commit the folder is on, where the repository lives (any token in its address removed)
+  and the commits made since the last save. The Geniffy app's new Sessions page shows each session with its prompts,
+  every command and edit beside what came back, what failed, and what it taught, each at the turn it came from.
+- **Your message gets what bears on it.** When what you ask bears on a fix this project proved, or on one it tried that
+  did not work, Claude gets it with your message, once a session. A project that has learned neither asks Geniffy
+  nothing, so nearly every message costs one small file read.
+- **Before a file is changed.** When a fix that did not work changed a file, or one of the project's rules names it,
+  Claude is told before it changes that file, once a session. Nothing is stopped. Only file names and numbers are kept
+  on your computer for this; what each says is fetched when it applies.
+- **`/geniffy:agents-md`.** Writes what the project learned (its proven fixes with their steps, what did not work and
+  its rules) into `AGENTS.md`, between two marker lines, so every coding tool reads it, with or without a Geniffy
+  plugin. Run it again to bring the section up to date; the commit is yours.
+- **`sessions`**, a memory tool that only reads: what earlier sessions on the project did, found by words such as an
+  error, a file or a feature, or one session's prompts in order and what it taught.
+- **Updates for a team.** The README's `.claude/settings.json` now turns on `autoUpdate`, since Claude Code updates
+  add-ons from marketplaces outside Anthropic's only when told to, and says how to update by hand.
+
 ## 0.5.1
 
 - **A command on any line is seen.** The warning before a command that did not work before now reads every command

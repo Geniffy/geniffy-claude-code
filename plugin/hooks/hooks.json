@@ -44,7 +44,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "mcp__plugin_geniffy_memory__(briefing|search|fetch|ask|profile|list_memories|skills)",
+        "matcher": "mcp__plugin_geniffy_memory__(briefing|search|fetch|ask|profile|list_memories|skills|sessions)",
         "hooks": [
           {
             "type": "command",
@@ -57,7 +57,7 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",

@@ -16,6 +16,8 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
     // set attempts (an array) beside skills, as a Geniffy 3.10 does: fixes tried before that did not work, matched by
     // `only` the same way; left null, the skills tool sends none, as a Geniffy from before 3.10
     attempts: null,
+    // 0.6: the project's rules beside its skills in the list (a Geniffy server from 7 Dec), and its AGENTS.md section
+    rules: null, agentsMd: "",
   };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, base);
@@ -128,13 +130,17 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
             return toolResult({ id: args.id, status: "current", review: args.ok ? "live" : "parked", missing: args.missing || [] });
           }
           const tried = s.attempts === null ? {} : { attempts: s.attempts };
+          if (args.format === "agents_md") {   // 0.6: the project's AGENTS.md section, as a Geniffy 3.11 writes it
+            s.listed.push(args);
+            return toolResult({ skills: [], attempts: [], markdown: s.agentsMd });
+          }
           if (args.error) {
             s.matched.push(args);
             const fits = (k) => !k.only || args.error.includes(k.only);
             return toolResult({ skills: s.skills.filter(fits), ...(tried.attempts ? { attempts: tried.attempts.filter(fits) } : {}) });
           }
           s.listed.push(args);
-          return toolResult({ skills: s.skills, ...tried });
+          return toolResult({ skills: s.skills, ...tried, ...(s.rules ? { rules: s.rules } : {}) });
         }
         if (name === "remember") {
           if (!s.scope.includes("memory:write")) return json(200, { jsonrpc: "2.0", id: rid, error: { code: -32602, message: "Unknown tool" } });

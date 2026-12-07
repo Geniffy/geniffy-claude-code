@@ -1,5 +1,6 @@
 // Shared by every script in the plugin: where its files live, the sign-in, calls to the Geniffy memory
 // tools, and what is kept out of anything saved. Node 18 or later, no dependencies.
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -37,8 +38,10 @@ export function writeJson(name, value) {
 // sessions' saves stopped, after a month.
 export function sweepTurns(olderThanMs = 2 * 24 * 3600_000) {
   // 0.5: and what a session was warned about or handed (skills.mjs), after the same couple of days
+  // 0.6: and the commit a session's last save was on, and what a prompt was told, after the same days
   for (const [dir, age] of [[file("turns"), olderThanMs], [file("cursors"), 30 * 24 * 3600_000],
-                            [file("warned"), olderThanMs], [file("handed"), olderThanMs]]) {
+                            [file("warned"), olderThanMs], [file("handed"), olderThanMs],
+                            [file("heads"), 30 * 24 * 3600_000], [file("recalled"), olderThanMs]]) {
     try {
       for (const f of fs.readdirSync(dir)) {
         const p = path.join(dir, f);
@@ -449,3 +452,62 @@ export function reply(obj) {
 
 // A session's prompts wait here until Claude finishes the turn they belong to.
 export const turnFile = (sessionId) => path.join("turns", `${String(sessionId || "unknown").replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
+
+// ── the session, as only Claude Code sees it (0.6) ──────────────────────────────────────────────────────
+// Sent with each save for the person's Sessions page: Claude Code's version, the model, the branch, the commit the
+// folder is on, where the repository lives (never with a token in it) and the commits made since the last save.
+// Read from the transcript lines being saved and from git, a second at most each; a folder that is not a git
+// repository sends none of the git part, and nothing here ever stops a save.
+export function sessionInfo(lines) {
+  const out = {};
+  for (const line of lines || []) {
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (e?.type === "assistant" && typeof e.message?.model === "string" && !e.message.model.startsWith("<")) {
+      out.model = e.message.model;
+    }
+    if (typeof e?.gitBranch === "string" && e.gitBranch && e.gitBranch !== "HEAD") out.branch = e.gitBranch;
+    if (typeof e?.version === "string" && e.version) out.version = e.version;
+  }
+  return out;
+}
+
+// A remote as host/owner/name: a user, token or password in it never leaves this computer.
+export function cleanRemote(url) {
+  const s = String(url || "").trim();
+  if (!s) return undefined;
+  return s.replace(/^([a-z+]+:\/\/)[^@/]+@/i, "$1").replace(/^[^@/:]+@([^:/]+):/, "$1:");
+}
+
+function git(cwd, args) {
+  try {
+    return execFileSync("git", ["-C", cwd, ...args], { stdio: ["ignore", "pipe", "ignore"], timeout: 1500,
+                                                      encoding: "utf8", windowsHide: true }).trim();
+  } catch {
+    return "";
+  }
+}
+
+export function gitInfo(cwd, since) {
+  if (!cwd) return null;
+  const head = git(cwd, ["rev-parse", "HEAD"]);
+  if (!/^[0-9a-f]{40}$/.test(head)) return null;
+  const remote = cleanRemote(git(cwd, ["remote", "get-url", "origin"]));
+  let commits = [];
+  if (since && since !== head && /^[0-9a-f]{40}$/.test(since)) {
+    commits = git(cwd, ["log", "--format=%H%x09%cI%x09%s", "-n", "20", `${since}..${head}`]).split("\n")
+      .filter(Boolean).map((l) => {
+        const [sha, at, ...subject] = l.split("\t");
+        return { sha, at, subject: subject.join("\t").slice(0, 200) };
+      }).reverse();
+  }
+  return { head, ...(remote ? { remote } : {}), commits };
+}
+
+const headName = (sessionId) => path.join("heads", `${String(sessionId || "unknown").replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
+export const sessionHead = (sessionId) => readJson(headName(sessionId))?.head || null;
+export const setSessionHead = (sessionId, head) => writeJson(headName(sessionId), { head, at: new Date().toISOString() });

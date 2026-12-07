@@ -365,5 +365,6 @@ export async function checkSkills(project, cwd, { most = 30, calls = 5, budgetMs
     }
   }
   const kept = keepAttempts(project, attempts.filter((a) => !gone.has(a?.id)));
-  return { checked, parked, attempts: kept.length };
+  // the list as it was read, with what is gone from disk said, for a tool that keeps more of it (Claude Code 0.6)
+  return { checked, parked, attempts: kept.length, listed, gone: [...gone] };
 }

@@ -7,6 +7,7 @@
 // warning before the same command runs again; and in a folder Claude Code was never told to trust (a script running
 // Claude over code it was handed), Geniffy stays out of the session unless this computer has GENIFFY_API_KEY.
 import { credentials, hookInput, projectName, reply, setState, state, sweepTurns, tool, trusted } from "./lib.mjs";
+import { keepKnown } from "./moments.mjs";
 import { checkSkills } from "./skills.mjs";
 
 const input = await hookInput();
@@ -64,8 +65,15 @@ function done(text, count, what) {
   process.exit(0);
 }
 
-// What each skill names, looked for on disk first, within a few seconds; nothing here stops the briefing.
-await checkSkills(project, input.cwd).catch(() => null);
+// What each skill names, looked for on disk first, within a few seconds; nothing here stops the briefing. 0.6: what
+// the list held is kept as counts and the files its attempts and rules name, so a prompt and an edit can be met
+// with what applies without asking Geniffy each time (moments.mjs).
+const looked = await checkSkills(project, input.cwd).catch(() => null);
+if (looked?.listed) {
+  try {
+    keepKnown(project, looked.listed, looked.gone || []);
+  } catch {}
+}
 
 // The briefing: one read of everything the moment needs.
 let briefed = null;
