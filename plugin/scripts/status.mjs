@@ -1,8 +1,10 @@
 // /geniffy:status. Whether this computer is signed in, whether saving is on, and what happened last. 0.5: and when
-// this folder is one Claude Code was never told to trust, that Geniffy is off in it.
-import { call, credentials, state, trusted } from "./lib.mjs";
+// this folder is one Claude Code was never told to trust, that Geniffy is off in it. 0.7: the add-on's version, and
+// whether an edit's lines are sent.
+import { addonVersion, call, credentials, projectDir, state, trusted } from "./lib.mjs";
+import { linesOff } from "./record.mjs";
 
-if (credentials() && !trusted(process.cwd())) {
+if (credentials() && !trusted(projectDir())) {
   console.log("Geniffy is off in this folder: Claude Code was never told to trust it, so nothing is saved or recalled " +
               "here. Open the folder in Claude Code once and trust it, or set GENIFFY_API_KEY on a server or in CI.");
 }
@@ -30,6 +32,8 @@ console.log(working === false ? (creds.api_key ? "GENIFFY_API_KEY was refused. C
   : working === null ? `${who}, but Geniffy didn't answer just now.`
   : `${who}, ${canWrite ? "reading and saving" : "reading only"}.`);
 console.log(!canWrite ? "Saving: off (this sign-in allows reading only)."
-  : s.paused ? "Saving: paused. /geniffy:resume turns it back on." : "Saving: on, after every turn.");
+  : s.paused ? "Saving: paused. /geniffy:resume turns it back on."
+  : `Saving: on, after every turn${linesOff() ? ", with how many lines an edit changed and never the lines (GENIFFY_EDIT_LINES is off)" : ""}.`);
 if (s.last_saved_at) console.log(`Last saved: ${s.last_saved_at.replace("T", " ").slice(0, 16)} UTC, from ${s.last_saved_project}.`);
 if (s.last_error) console.log(`Last problem: ${s.last_error}`);
+console.log(`Geniffy for Claude Code ${addonVersion()}.`);

@@ -1,10 +1,28 @@
 // Shared by every script in the plugin: where its files live, the sign-in, calls to the Geniffy memory
-// tools, and what is kept out of anything saved. Node 18 or later, no dependencies.
-import { execFileSync } from "node:child_process";
+// tools, and which project a session is in. Node 18 or later, no dependencies.
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { alone, read, remove, take, write } from "./files.mjs";
+import { scrub } from "./scrub.mjs";
+
+export { scrub } from "./scrub.mjs";   // skills.mjs, the same file in every Geniffy add-on, takes it from here
+
+// Which coding tool this add-on is for, as Geniffy knows it and as a person calls it, and the add-on's own version.
+export const TOOL = "claude-code";
+export const TOOL_NAME = "Claude Code";
+export function addonVersion() {
+  try {
+    return String(JSON.parse(fs.readFileSync(new URL("../.claude-plugin/plugin.json", import.meta.url), "utf8")).version || "");
+  } catch {
+    return "";
+  }
+}
+
+// Said with every read of what the project learned: a rule or a skill kept to one coding tool reaches that tool, and
+// the Sessions page shows what this session was given.
+export const asking = (session) => ({ tool: TOOL, ...(session ? { session: String(session).slice(0, 200) } : {}) });
 
 export const API = (process.env.GENIFFY_API_URL || "https://api.geniffy.com").replace(/\/+$/, "");
 export const MCP_URL = `${API}/mcp`;
@@ -15,48 +33,35 @@ const PROTOCOL = "2025-11-25";
 // runs without that folder's path, and it has to find the same sign-in as the hooks.
 export const HOME = process.env.GENIFFY_PLUGIN_HOME || path.join(os.homedir(), ".geniffy", "claude-code");
 const file = (name) => path.join(HOME, name);
+// a session or a project as the name of a file
+export const safe = (name) => String(name || "unknown").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120);
 
 // ── files ───────────────────────────────────────────────────────────────────────────────────────────────
-export function readJson(name) {
-  try {
-    return JSON.parse(fs.readFileSync(file(name), "utf8"));
-  } catch {
-    return null;
-  }
-}
+export const readJson = (name) => read(file(name));
+export const writeJson = (name, value) => write(file(name), value);
+export const removeFile = (name) => remove(file(name));
 
-// Written whole and then renamed into place, so a reader never sees half a file, and readable only by
-// this user where the system allows it.
-export function writeJson(name, value) {
-  fs.mkdirSync(path.dirname(file(name)), { recursive: true, mode: 0o700 });
-  const tmp = file(`${name}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, file(name));
-}
-
-// Prompts left behind by turns that never finished, a couple of days old, are cleared out, and where old
-// sessions' saves stopped, after a month.
-export function sweepTurns(olderThanMs = 2 * 24 * 3600_000) {
-  // 0.5: and what a session was warned about or handed (skills.mjs), after the same couple of days
-  // 0.6: and the commit a session's last save was on, and what a prompt was told, after the same days
-  for (const [dir, age] of [[file("turns"), olderThanMs], [file("cursors"), 30 * 24 * 3600_000],
-                            [file("warned"), olderThanMs], [file("handed"), olderThanMs],
-                            [file("heads"), 30 * 24 * 3600_000], [file("recalled"), olderThanMs]]) {
+// Cleared out as they get old: prompts and saves left behind by turns that never finished, and what a session was
+// handed, warned about or told, after a couple of days; where a session's saves stopped, after a year, so a session
+// opened again months later is not saved a second time. A save still waiting (*.job.json) is outbox.mjs's to send or to
+// let go.
+const DAY = 24 * 3600_000;
+export function sweepTurns(olderThanMs = 2 * DAY) {
+  for (const [dir, age] of [["turns", olderThanMs], ["warned", olderThanMs], ["handed", olderThanMs], ["recalled", olderThanMs],
+                            ["locks", olderThanMs], ["cursors", 365 * DAY], ["heads", 365 * DAY]]) {
     try {
-      for (const f of fs.readdirSync(dir)) {
-        const p = path.join(dir, f);
-        if (Date.now() - fs.statSync(p).mtimeMs > age) fs.rmSync(p, { force: true });
+      for (const f of fs.readdirSync(file(dir))) {
+        if (f.endsWith(".job.json")) continue;
+        const p = path.join(file(dir), f);
+        if (Date.now() - fs.statSync(p).mtimeMs > age) remove(p);
       }
     } catch {}
   }
 }
 
-export function removeFile(name) {
-  fs.rmSync(file(name), { recursive: true, force: true });
-}
-
 export const state = () => readJson("state.json") || {};
-export const setState = (patch) => writeJson("state.json", { ...state(), ...patch });
+// One change after another, so a save that ends as someone pauses never writes over the pause.
+export const setState = (patch) => alone(file("locks/state"), () => writeJson("state.json", { ...state(), ...patch }));
 
 // ── the sign-in ─────────────────────────────────────────────────────────────────────────────────────────
 export class NotSignedIn extends Error {
@@ -129,23 +134,17 @@ async function withLock(fn) {
   fs.mkdirSync(HOME, { recursive: true, mode: 0o700 });
   const lock = file("refresh.lock");
   const deadline = Date.now() + 8000;
-  for (;;) {
+  while (!take(lock)) {
     try {
-      fs.mkdirSync(lock);
-      break;
-    } catch (err) {
-      if (err.code !== "EEXIST") throw err;
-      try {
-        if (Date.now() - fs.statSync(lock).mtimeMs > 20000) fs.rmSync(lock, { recursive: true, force: true });
-      } catch {}
-      if (Date.now() > deadline) return null;
-      await new Promise((r) => setTimeout(r, 100));
-    }
+      if (Date.now() - fs.statSync(lock).mtimeMs > 20000) remove(lock);
+    } catch {}
+    if (Date.now() > deadline) return null;
+    await new Promise((r) => setTimeout(r, 100));
   }
   try {
     return await fn();
   } finally {
-    fs.rmSync(lock, { recursive: true, force: true });
+    remove(lock);
   }
 }
 
@@ -189,12 +188,17 @@ export class ToolError extends Error {
   name = "ToolError";
 }
 
+// Two things no memory can hold, as JSON spells them: a zero byte (some programs print them) and half an emoji (a long
+// output cut through one). Either would have the whole call refused, and a save refused again every time it is sent. An
+// escaped backslash is stepped over, so "\\u0000" in someone's code stays, and JSON.stringify writes a whole emoji as it is.
+const keepable = (json) => json.replace(/(\\\\)|\\u(?:0000|d[89a-f][0-9a-f]{2})/gi, "$1");
+
 async function rpc(token, method, params, timeoutMs) {
   return fetchWithin(MCP_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream",
                "MCP-Protocol-Version": PROTOCOL, Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    body: keepable(JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })),
   }, timeoutMs);
 }
 
@@ -232,39 +236,10 @@ export async function fetchWithin(url, init, ms) {
   }
 }
 
-// ── what is never saved ─────────────────────────────────────────────────────────────────────────────────
-// Keys, tokens, passwords and private keys are replaced before anything leaves this computer. Matched by
-// shape, so a secret pasted into a prompt is caught whatever it belongs to.
-const GONE = "[secret removed]";
-const SECRETS = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\bgnf_(?:live|test|at|rt)_[A-Za-z0-9_-]{12,}/g,
-  /\bsk-ant-[A-Za-z0-9_-]{12,}/g,
-  /\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}/g,
-  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
-  /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
-  /\bAIza[0-9A-Za-z_-]{35}\b/g,
-  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}/g,
-  /\bglpat-[A-Za-z0-9_-]{20,}/g,
-  /\bnpm_[A-Za-z0-9]{36}\b/g,
-  /\bpypi-[A-Za-z0-9_-]{40,}/g,
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,
-  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g,
-  /\brzp_(?:live|test)_[A-Za-z0-9]{8,}/g,
-];
-const LABELLED = /\b((?:password|passwd|pwd|secret|client[_-]?secret|api[_-]?key|access[_-]?key|token|auth[_-]?token)["']?\s*[:=]\s*)(["']?)(?!\[secret removed\])([^\s"']{6,})\2/gi;
-const URL_PASSWORD = /\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps):\/\/[^:\s/'"@]+:)[^@\s'"]{3,}@/gi;
-
-export function scrub(text) {
-  let out = String(text || "");
-  for (const rx of SECRETS) out = out.replace(rx, GONE);
-  out = out.replace(LABELLED, (_m, label, q) => `${label}${q}${GONE}${q}`);
-  out = out.replace(URL_PASSWORD, (_m, head) => `${head}${GONE}@`);
-  return out;
-}
-
-// What one exchange becomes before it is saved: code blocks left out (code lives in the repository, and a
-// memory is for what was decided), secrets removed, and each side kept short.
+// ── one exchange, without a transcript ──────────────────────────────────────────────────────────────────
+// Where Claude Code keeps no transcript (claude -p --no-session-persistence), a turn is its prompts and Claude's last
+// words: code blocks left out (code lives in the repository, and a memory is for what was decided), secrets removed,
+// and each side kept short.
 const PER_SIDE = 4000;
 
 function tidy(text) {
@@ -283,156 +258,46 @@ export function exchange(prompts, reply) {
   return messages;
 }
 
-// ── a whole session ─────────────────────────────────────────────────────────────────────────────────────
-// What Claude Code wrote to the session's transcript since the last save, as messages: what the person and Claude
-// said, and every tool Claude ran with what came back. Geniffy learns facts only from what was said; the tool turns
-// tell it what happened (the episodes, where the project stands, the lessons). Secrets go before anything leaves
-// this computer, and a long code block or tool output is kept as its start and its end.
-const SAID = 6000, CALL = 400, RESULT = 2000, CODE = 1200;
-
-export function clip(text, n) {
-  const s = String(text || "").trim();
-  if (s.length <= n) return s;
-  const head = Math.floor((n * 2) / 3);
-  return `${s.slice(0, head).trimEnd()}\n[… ${s.length - n} characters cut …]\n${s.slice(s.length - (n - head)).trimStart()}`;
+// ── the session and its project ─────────────────────────────────────────────────────────────────────────
+// Where a session's last save stopped: { bytes, time, ids, open, subs, partly, after }. after: nothing at or before this
+// moment is ever sent (it happened while saving was paused, or in a folder nobody trusted).
+const cursorFile = (session) => path.join("cursors", `${safe(session)}.json`);
+export const cursorOf = (session) => readJson(cursorFile(session));
+// since: what the place read as when this save began. One moved further meanwhile (saving was paused) stays there.
+export function keepCursor(session, patch, since) {
+  const { line, ...was } = cursorOf(session) || {};   // line: how an add-on from before 0.7 kept its place
+  const moved = since !== undefined && was.at !== since && was.bytes > patch.bytes;
+  const next = { ...was, ...patch, ...(moved ? { bytes: was.bytes } : {}), at: new Date().toISOString() };
+  writeJson(cursorFile(session), next);
+  return next;
 }
 
-// A tool's long output, kept as its start and its end and, from what is cut between them, the lines that say which
-// error it was (pytest prints "E   app.db.SchemaMismatch: ..." in the middle of a long run), in up to a quarter of the
-// room: a failure cut short still says what failed, so Geniffy learns the error and the same error finds its fix.
-const ERROR_LINE_IN_OUTPUT = /^\s*E\s{2,}\S|\b\w*(Error|Exception)\b\s*:|^\s*(FAIL(ED)?|ERROR)\b|\bfatal\b|\bpanic\b/i;
+// The commit the folder was on when the session last looked, { head, at }, so the next save can say which are new.
+const headFile = (session) => path.join("heads", `${safe(session)}.json`);
+export const sessionHead = (session) => readJson(headFile(session));
+export const setSessionHead = (session, head, at = new Date().toISOString()) => writeJson(headFile(session), { head, at });
 
-export function clipOutput(text, n) {
-  const s = String(text || "").trim();
-  if (s.length <= n) return s;
-  const room = Math.floor(n / 4);
-  const head = Math.floor(((n - room) * 2) / 3);
-  const tail = n - room - head;
-  const errors = [];
-  let used = 0;
-  for (const raw of s.slice(head, s.length - tail).split("\n")) {
-    const line = raw.trim().slice(0, 300);
-    if (!line || !ERROR_LINE_IN_OUTPUT.test(line) || errors.includes(line)) continue;
-    if (used + line.length + 1 > room) break;
-    errors.push(line);
-    used += line.length + 1;
-  }
-  if (!errors.length) return clip(s, n);
-  return `${s.slice(0, head).trimEnd()}\n[… ${s.length - head - tail} characters cut; the lines among them that read as errors:]\n` +
-    `${errors.join("\n")}\n[…]\n${s.slice(s.length - tail).trimStart()}`;
+// The tools Claude runs a command with: on Windows it may have PowerShell beside Bash, or instead of it.
+export const COMMANDS = new Set(["Bash", "PowerShell"]);
+
+// The folder the session was opened in. A hook's cwd follows Claude's own cd, and the project is still the same one.
+export const projectDir = (input) => process.env.CLAUDE_PROJECT_DIR || input?.cwd || process.cwd();
+
+// The project's name: its folder's. A git worktree works on the same project as the folder it was made from, whoever
+// made it (Claude Code puts its own in app/.claude/worktrees/brave-fox), so it learns from it and teaches it.
+export function projectName(dir) {
+  const full = path.resolve(dir || process.cwd()).replace(/[\\/]\.claude[\\/]worktrees[\\/].*$/, "");
+  return path.basename(madeFrom(full) || full).slice(0, 200) || "a project";   // Geniffy takes a name of up to 200
 }
 
-function said(text) {
-  const plain = String(text || "").replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "");
-  const code = plain.replace(/```[\s\S]*?(?:```|$)/g, (block) => clip(block, CODE));
-  return clip(scrub(code).replace(/\n{3,}/g, "\n\n"), SAID);
-}
-
-function blocksText(content) {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.map((b) => (typeof b === "string" ? b : b?.type === "text" ? b.text : b?.type === "image" ? "[image]" : ""))
-    .filter(Boolean).join("\n");
-}
-
-function compact(value) {
-  if (typeof value === "string") return value;
+// a linked worktree's .git is a file that says where the repository is: "gitdir: /work/app/.git/worktrees/brave-fox"
+function madeFrom(dir) {
   try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-}
-
-// Claude Code's own lines about slash commands, not something anyone said.
-const NOISE = /^\s*<(?:command-name|command-message|command-args|local-command-stdout|local-command-stderr)>|^Caveat: The messages below/;
-
-// Geniffy's own memory tools: what they bring back is the memory itself, so it is never saved back into it.
-const OWN = /^mcp__plugin_geniffy_memory__|^mcp__geniffy__/;
-
-export function sessionMessages(lines) {
-  const names = new Map();
-  const out = [];
-  lines.forEach((line, i) => {
-    let e;
-    try {
-      e = JSON.parse(line);
-    } catch {
-      return;
-    }
-    if (!e || e.isSidechain || e.isMeta || (e.type !== "user" && e.type !== "assistant") || !e.message) return;
-    const add = (m) => out.push({ ...m, ...(typeof e.timestamp === "string" ? { time: e.timestamp } : {}), line: i });
-    const content = e.message.content;
-    if (e.type === "user") {
-      const blocks = typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? content : [];
-      for (const b of blocks) {
-        if (b?.type === "text" && !NOISE.test(b.text || "")) {
-          const t = said(b.text);
-          if (t) add({ role: "user", content: t });
-        } else if (b?.type === "tool_result" && !OWN.test(names.get(b.tool_use_id) || "")) {
-          const t = clipOutput(scrub(blocksText(b.content)), RESULT) || "(no output)";
-          add({ role: "tool", name: names.get(b.tool_use_id) || "tool", content: b.is_error ? `Failed: ${t}` : t });
-        }
-      }
-      return;
-    }
-    for (const b of Array.isArray(content) ? content : [{ type: "text", text: String(content || "") }]) {
-      if (b?.type === "text") {
-        const t = said(b.text);
-        if (t) add({ role: "assistant", content: t });
-      } else if (b?.type === "tool_use") {
-        names.set(b.id, b.name || "tool");
-        if (OWN.test(b.name || "")) continue;
-        add({ role: "tool_call", name: b.name || "tool", content: clip(scrub(compact(b.input ?? "")), CALL) || "(no input)" });
-      }
-    }
-  });
-  return out;
-}
-
-// The transcript lines not saved yet: from where this session's last save stopped. A line still being written
-// (no newline yet) waits for the next save.
-const cursorFile = (sessionId) => path.join("cursors", `${String(sessionId || "unknown").replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
-
-export function unsaved(sessionId, transcriptPath) {
-  let text;
-  try {
-    text = fs.readFileSync(transcriptPath, "utf8");
+    const at = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/]/.exec(fs.readFileSync(path.join(dir, ".git"), "utf8"));
+    return at && path.resolve(dir, at[1]);
   } catch {
     return null;
   }
-  const lines = text.split("\n").slice(0, -1);
-  let from = Number(readJson(cursorFile(sessionId))?.line) || 0;
-  if (from > lines.length) from = 0; // the transcript was written anew
-  return { from, lines: lines.slice(from), upTo: lines.length };
-}
-
-export const markSaved = (sessionId, line) => writeJson(cursorFile(sessionId), { line, at: new Date().toISOString() });
-
-// Calls the memory server takes in one go: at most 300 messages and 200,000 characters each.
-export function batches(messages, most = 300, chars = 200_000) {
-  const out = [];
-  let cur = [], size = 0;
-  for (const m of messages) {
-    const n = m.content.length + 50;
-    if (cur.length && (cur.length >= most || size + n > chars)) {
-      out.push(cur);
-      cur = [];
-      size = 0;
-    }
-    cur.push(m);
-    size += n;
-  }
-  if (cur.length) out.push(cur);
-  return out;
-}
-
-// Something worth a memory: anything the person or Claude said beyond a word or two.
-export const worthSaving = (messages) =>
-  messages.some((m) => (m.role === "user" || m.role === "assistant") && m.content.replace(/\[secret removed\]/g, "").trim().length >= 12);
-
-export function projectName(cwd) {
-  return path.basename(path.resolve(cwd || process.cwd())) || "a project";
 }
 
 // ── hooks ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -451,63 +316,16 @@ export function reply(obj) {
 }
 
 // A session's prompts wait here until Claude finishes the turn they belong to.
-export const turnFile = (sessionId) => path.join("turns", `${String(sessionId || "unknown").replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
+export const turnFile = (session) => path.join("turns", `${safe(session)}.json`);
 
-// ── the session, as only Claude Code sees it (0.6) ──────────────────────────────────────────────────────
-// Sent with each save for the person's Sessions page: Claude Code's version, the model, the branch, the commit the
-// folder is on, where the repository lives (never with a token in it) and the commits made since the last save.
-// Read from the transcript lines being saved and from git, a second at most each; a folder that is not a git
-// repository sends none of the git part, and nothing here ever stops a save.
-export function sessionInfo(lines) {
-  const out = {};
-  for (const line of lines || []) {
-    let e;
-    try {
-      e = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (e?.type === "assistant" && typeof e.message?.model === "string" && !e.message.model.startsWith("<")) {
-      out.model = e.message.model;
-    }
-    if (typeof e?.gitBranch === "string" && e.gitBranch && e.gitBranch !== "HEAD") out.branch = e.gitBranch;
-    if (typeof e?.version === "string" && e.version) out.version = e.version;
-  }
-  return out;
-}
-
-// A remote as host/owner/name: a user, token or password in it never leaves this computer.
-export function cleanRemote(url) {
-  const s = String(url || "").trim();
-  if (!s) return undefined;
-  return s.replace(/^([a-z+]+:\/\/)[^@/]+@/i, "$1").replace(/^[^@/:]+@([^:/]+):/, "$1:");
-}
-
-function git(cwd, args) {
+// Each save waits here as a job until it is done (outbox.mjs, save.mjs). Its name says whose it is and since when.
+export const jobFile = (session) => path.join("turns", `${safe(session)}.${Date.now()}-${process.pid}.job.json`);
+export const jobSince = (name) => Number(/\.(\d+)-\d+\.job\.json$/.exec(name)?.[1]) || 0;
+export function jobs() {
   try {
-    return execFileSync("git", ["-C", cwd, ...args], { stdio: ["ignore", "pipe", "ignore"], timeout: 1500,
-                                                      encoding: "utf8", windowsHide: true }).trim();
+    return fs.readdirSync(file("turns")).filter((f) => f.endsWith(".job.json")).map((f) => path.join("turns", f));
   } catch {
-    return "";
+    return [];
   }
 }
-
-export function gitInfo(cwd, since) {
-  if (!cwd) return null;
-  const head = git(cwd, ["rev-parse", "HEAD"]);
-  if (!/^[0-9a-f]{40}$/.test(head)) return null;
-  const remote = cleanRemote(git(cwd, ["remote", "get-url", "origin"]));
-  let commits = [];
-  if (since && since !== head && /^[0-9a-f]{40}$/.test(since)) {
-    commits = git(cwd, ["log", "--format=%H%x09%cI%x09%s", "-n", "20", `${since}..${head}`]).split("\n")
-      .filter(Boolean).map((l) => {
-        const [sha, at, ...subject] = l.split("\t");
-        return { sha, at, subject: subject.join("\t").slice(0, 200) };
-      }).reverse();
-  }
-  return { head, ...(remote ? { remote } : {}), commits };
-}
-
-const headName = (sessionId) => path.join("heads", `${String(sessionId || "unknown").replace(/[^A-Za-z0-9_-]/g, "_")}.json`);
-export const sessionHead = (sessionId) => readJson(headName(sessionId))?.head || null;
-export const setSessionHead = (sessionId, head) => writeJson(headName(sessionId), { head, at: new Date().toISOString() });
+export const jobsWaiting = (session) => jobs().filter((f) => path.basename(f).startsWith(`${safe(session)}.`)).length;

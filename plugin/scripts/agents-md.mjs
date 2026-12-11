@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { credentials, projectName, tool, trusted } from "./lib.mjs";
+import { credentials, projectDir, projectName, tool, trusted } from "./lib.mjs";
 import { repoRoot } from "./skills.mjs";
 
 const START = "<!-- geniffy:start -->";
@@ -26,7 +26,7 @@ const count = (md, heading) =>
   ((md.split(heading)[1] || "").split("\n### ")[0].split("\n").filter((l) => l.startsWith("- "))).length;
 
 async function main() {
-  const cwd = process.cwd();
+  const cwd = projectDir();
   if (!credentials()) return "Geniffy is not signed in, so nothing was written: run /geniffy:login first.";
   if (!trusted(cwd)) {
     return "Geniffy memory is off in this folder (Claude Code was never told to trust it), so nothing was written.";

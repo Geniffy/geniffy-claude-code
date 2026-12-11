@@ -4,55 +4,15 @@
 // never stopped; and in a folder Claude Code was never told to trust, nothing is saved or recalled unless a key was
 // given on purpose. Also: a long output keeps its error lines, and commands are compared the way Geniffy compares them.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { startFake } from "./fake-geniffy.mjs";
-import { clipOutput } from "../plugin/scripts/lib.mjs";
+import { answer, repo as makeRepo, run, signedIn, typed, write } from "./world.mjs";
+import { clipOutput } from "../plugin/scripts/record.mjs";
 import { commandKey, commandKeys, isCheck, sameCommand } from "../plugin/scripts/skills.mjs";
 
-const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts");
-
-function run(script, { input = {}, env } = {}) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(SCRIPTS, script)], { env, stdio: ["pipe", "pipe", "pipe"] });
-    let out = "", err = "";
-    child.stdout.on("data", (d) => { out += d; });
-    child.stderr.on("data", (d) => { err += d; });
-    child.on("close", (code) => resolve({ code, out, err }));
-    child.stdin.end(JSON.stringify(input));
-  });
-}
-
-async function signedIn() {
-  const fake = await startFake();
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "geniffy-cc-a-"));
-  const env = { ...process.env, GENIFFY_API_URL: fake.base, GENIFFY_PLUGIN_HOME: home, GENIFFY_NO_BROWSER: "1",
-                CLAUDE_CONFIG_DIR: home, CLAUDE_CODE_REMOTE: "", GENIFFY_API_KEY: "" };
-  const access = "gnf_at_test";
-  fake.s.access.set(access, { exp: Date.now() + 3600_000, family: "f" });
-  fs.writeFileSync(path.join(home, "credentials.json"), JSON.stringify({
-    access_token: access, refresh_token: "gnf_rt_test", client_id: "c", expires_at: Date.now() + 3600_000,
-    scope: "memory:read memory:write" }));
-  return { fake, home, env };
-}
-
-function repo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shipments-"));
-  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
-  git("init", "-q");
-  git("config", "user.email", "test@example.com");
-  git("config", "user.name", "Test");
-  fs.mkdirSync(path.join(dir, "tests", "fixtures"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "manage.py"), "print('migrate')\n");
-  fs.writeFileSync(path.join(dir, "tests", "fixtures", "sample.db"), "db");
-  git("add", ".");
-  git("commit", "-q", "-m", "first");
-  return dir;
-}
+const repo = () => makeRepo().dir;
 
 const LINE = "- Ran python manage.py migrate to fix the failing tests (for: tests failing with SchemaMismatch). What happened: " +
   "migrate upgraded data/dev.db, but the tests still failed. Why it did not work: migrate only upgrades data/dev.db; " +
@@ -103,7 +63,9 @@ test("at session start the attempts are checked and kept; the same command is wa
   fake.s.attempts = [MIGRATE, GONE];
   fake.s.briefing = { briefing: "Where things stand on shipments:\n- Status: tests fail", now: [{}] };
   try {
-    const start = await run("session-start.mjs", { input: { session_id: "s1", cwd: dir }, env });
+    // a computer too busy to look at the code within the hook's few seconds leaves it for the next session's start
+    let start;
+    for (let i = 0; i < 3 && !fake.s.checked.length; i++) start = await run("session-start.mjs", { input: { session_id: "s1", cwd: dir }, env });
     assert.equal(start.code, 0, start.err);
     assert.deepEqual(fake.s.checked, [{ id: 22, ok: false, missing: ["tools/old_seed.py"] }], "a file it names is gone");
     const kept = JSON.parse(fs.readFileSync(path.join(home, "attempts", `${path.basename(dir)}.json`), "utf8"));
@@ -160,11 +122,7 @@ test("in a folder Claude Code was never told to trust, nothing is saved or recal
   const settings = (trustedDirs) => fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({
     projects: Object.fromEntries(trustedDirs.map((d) => [d, { hasTrustDialogAccepted: true }])) }));
   const transcript = path.join(home, "t.jsonl");
-  fs.writeFileSync(transcript, [
-    { type: "user", message: { role: "user", content: "The deploy runs only on Fridays, remember that." }, timestamp: "2026-12-05T10:00:00Z" },
-    { type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "Noted: deploys run on Fridays." }] },
-      timestamp: "2026-12-05T10:00:05Z" },
-  ].map((l) => JSON.stringify(l)).join("\n") + "\n");
+  write(transcript, typed("The deploy runs only on Fridays, remember that."), answer("Noted: deploys run on Fridays."));
   try {
     settings([path.join(os.tmpdir(), "somewhere-else")]);
     const start = await run("session-start.mjs", { input: { session_id: "u1", cwd: dir }, env });

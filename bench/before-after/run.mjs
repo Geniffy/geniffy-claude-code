@@ -210,17 +210,20 @@ function checkWork(task, kind, cwd) {
   return { passed: r.ok, ...(r.ok ? {} : { output: r.out.slice(-1500) }) };
 }
 
-// The add-on saves each turn from Claude Code's Stop hook, in the background. A one-shot session can end before
-// that save does, so the harness runs the add-on's own saver once more for the session (it sends only what is
-// not saved yet).
-function saveNow(session, cwd, env) {
+// The add-on saves each turn in a process of its own, which goes on after Claude Code has closed. The harness asks for
+// the session once more (only what is not saved yet is sent) and waits until every save is done.
+async function saveNow(session, cwd, env) {
   const transcript = transcriptOf(session);
   if (!transcript) return false;
   const r = spawnSync("node", [join(PLUGIN, "scripts", "capture.mjs")], {
     input: JSON.stringify({ session_id: session, transcript_path: transcript, cwd, hook_event_name: "Stop" }),
     env: childEnv(env), encoding: "utf8", timeout: 120_000,
   });
-  return r.status === 0;
+  const turns = join(env.GENIFFY_PLUGIN_HOME, "turns");
+  for (const until = Date.now() + 120_000; Date.now() < until; await sleep(250)) {
+    if (!existsSync(turns) || !readdirSync(turns).some((f) => f.endsWith(".job.json"))) return r.status === 0;
+  }
+  return false;
 }
 
 // ── one task ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -240,7 +243,7 @@ async function runTask(task) {
     const learn = await runClaude({ prompt: prompt(task.learn), cwd: learnDir, plugin: true, env: learnEnv,
                                     logFile: join(root, "learn.jsonl"), signature: task.signature });
     learn.check = checkWork(task, "learn", learnDir);
-    learn.saved = learn.session ? saveNow(learn.session, learnDir, learnEnv) : false;
+    learn.saved = learn.session ? await saveNow(learn.session, learnDir, learnEnv) : false;
     out.learn = summary(learn);
     log(task.name, `learn: ${learn.trap_hits} trap hits, ${learn.failed_commands} failed commands, work ${learn.check.passed ? "passes" : "FAILS"}`);
 

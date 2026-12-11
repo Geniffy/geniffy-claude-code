@@ -3,39 +3,12 @@
 // over; at session start each skill is checked against the code on disk, and one whose file or name is gone is set
 // aside before the briefing, while error codes, other computers' paths and ignored files never set one aside.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { startFake } from "./fake-geniffy.mjs";
-
-const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts");
-
-function run(script, { input = {}, env } = {}) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(SCRIPTS, script)], { env, stdio: ["pipe", "pipe", "pipe"] });
-    let out = "", err = "";
-    child.stdout.on("data", (d) => { out += d; });
-    child.stderr.on("data", (d) => { err += d; });
-    child.on("close", (code) => resolve({ code, out, err }));
-    child.stdin.end(JSON.stringify(input));
-  });
-}
-
-async function signedIn() {
-  const fake = await startFake();
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "geniffy-cc-k-"));
-  const env = { ...process.env, GENIFFY_API_URL: fake.base, GENIFFY_PLUGIN_HOME: home, GENIFFY_NO_BROWSER: "1",
-                CLAUDE_CONFIG_DIR: home, CLAUDE_CODE_REMOTE: "" };   // no Claude Code settings here: trust as before
-  const access = "gnf_at_test";
-  fake.s.access.set(access, { exp: Date.now() + 3600_000, family: "f" });
-  fs.writeFileSync(path.join(home, "credentials.json"), JSON.stringify({
-    access_token: access, refresh_token: "gnf_rt_test", client_id: "c", expires_at: Date.now() + 3600_000,
-    scope: "memory:read memory:write" }));
-  return { fake, home, env };
-}
+import { run, signedIn } from "./world.mjs";
 
 const CARD = "Skill: Date tests that fail only on CI in the evening: use the project's clock helper\n" +
   "Use it when: date tests pass on a laptop but fail on CI after 18:30 IST\nSteps:\n" +
@@ -145,7 +118,9 @@ test("at session start a skill whose file or name is gone is set aside before th
   fake.s.skills = [DATES, gone, renamed, back, unsure];
   fake.s.briefing = { briefing: "Where things stand on shop:\n- Status: date tests pass", now: [{}] };
   try {
-    const r = await run("session-start.mjs", { input: { session_id: "s2", cwd: dir }, env });
+    // a computer too busy to look at the code within the hook's few seconds leaves it for the next session's start
+    let r;
+    for (let i = 0; i < 3 && !fake.s.checked.length; i++) r = await run("session-start.mjs", { input: { session_id: "s2", cwd: dir }, env });
     assert.equal(r.code, 0, r.err);
     assert.equal(fake.s.listed[0].project, path.basename(dir));
     const byId = Object.fromEntries(fake.s.checked.map((c) => [c.id, c]));

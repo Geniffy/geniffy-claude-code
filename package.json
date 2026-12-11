@@ -8,6 +8,6 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test test/scrub.test.mjs test/key.test.mjs test/flow.test.mjs test/session.test.mjs test/skills.test.mjs test/attempts.test.mjs test/moments.test.mjs"
+    "test": "node --test test/scrub.test.mjs test/key.test.mjs test/flow.test.mjs test/files.test.mjs test/record.test.mjs test/transcript.test.mjs test/session.test.mjs test/skills.test.mjs test/attempts.test.mjs test/moments.test.mjs"
   }
 }

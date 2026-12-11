@@ -18,6 +18,8 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
     attempts: null,
     // 0.6: the project's rules beside its skills in the list (a Geniffy server from 7 Dec), and its AGENTS.md section
     rules: null, agentsMd: "",
+    // a save that takes a while, and one refused once so many went through (the network gone halfway)
+    slowMs: 0, refuseAfter: null,
   };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, base);
@@ -98,6 +100,10 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
         return json(401, { error: "invalid_token" }, { "WWW-Authenticate": 'Bearer error="invalid_token"' });
       }
       const { id: rid, method, params } = JSON.parse(raw);
+      // a zero byte or half an emoji anywhere in a call and it is refused whole, as Geniffy did before 3.12
+      if (/(?<!\\)(?:\\\\)*\\u(?:0000|d[89a-f][0-9a-f]{2})/i.test(raw)) {
+        return json(200, { jsonrpc: "2.0", id: rid, error: { code: -32603, message: "Something went wrong on Geniffy's side." } });
+      }
       const ok = (result) => json(200, { jsonrpc: "2.0", id: rid, result });
       const toolResult = (data) => ok({ content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data, isError: false });
       if (method === "ping") return ok({});
@@ -144,6 +150,8 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
         }
         if (name === "remember") {
           if (!s.scope.includes("memory:write")) return json(200, { jsonrpc: "2.0", id: rid, error: { code: -32602, message: "Unknown tool" } });
+          if (s.slowMs) await new Promise((ok) => setTimeout(ok, s.slowMs));
+          if (s.refuseAfter !== null && s.remembered.length >= s.refuseAfter) return json(503, { error: "unavailable" });
           s.remembered.push(args);
           return toolResult({ source: { id: "source:abc", title: args.title }, message: "Saved." });
         }

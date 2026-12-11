@@ -1,8 +1,8 @@
 ---
 description: Write what this project learned into AGENTS.md (proven fixes, what did not work, rules) for every coding tool
-allowed-tools: Bash(node:*)
+allowed-tools: Bash(node:*), PowerShell(node:*)
 ---
-Run this command with the Bash tool:
+Run this command with the Bash tool (or the PowerShell tool, where there is no Bash):
 
 node "${CLAUDE_PLUGIN_ROOT}/scripts/agents-md.mjs"
 

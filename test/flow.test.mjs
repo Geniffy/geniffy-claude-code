@@ -1,36 +1,11 @@
-// Every script the plugin runs, run the way Claude Code runs them (a child process, the hook's JSON on stdin)
-// against a stand-in Geniffy: signing in, recalling at the start of a session, saving each turn with secrets
-// and code left out, refreshing under contention, pausing, reading only, and signing out.
+// Signing in, recalling at the start of a session, saving a turn where there is no transcript (secrets and code left
+// out), refreshing under contention, pausing, reading only, and signing out.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { startFake } from "./fake-geniffy.mjs";
-
-const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts");
-
-function run(script, { input = {}, args = [], env, onStdout } = {}) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(SCRIPTS, script), ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
-    let out = "", err = "";
-    child.stdout.on("data", (d) => { out += d; onStdout?.(out); });
-    child.stderr.on("data", (d) => { err += d; });
-    child.on("close", (code) => resolve({ code, out, err }));
-    child.stdin.end(JSON.stringify(input));
-  });
-}
-
-async function setup(opts) {
-  const fake = await startFake(opts);
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "geniffy-cc-"));
-  const env = { ...process.env, GENIFFY_API_URL: fake.base, GENIFFY_PLUGIN_HOME: home, GENIFFY_NO_BROWSER: "1",
-                CLAUDE_CONFIG_DIR: home, CLAUDE_CODE_REMOTE: "" };   // no Claude Code settings here: trust as before
-  const creds = () => JSON.parse(fs.readFileSync(path.join(home, "credentials.json"), "utf8"));
-  return { fake, home, env, creds };
-}
+import { run, setup } from "./world.mjs";
 
 // Signs in as a person would: login prints the address, the "browser" follows it, Geniffy answers the
 // listener on 127.0.0.1, and login exchanges the code.
@@ -52,7 +27,8 @@ async function login(env) {
 const project = path.join(os.tmpdir(), "demo-app");
 
 test("signing in, recalling, saving, refreshing and signing out", async () => {
-  const { fake, home, env, creds } = await setup();
+  const { fake, home, env } = await setup();
+  const creds = () => JSON.parse(fs.readFileSync(path.join(home, "credentials.json"), "utf8"));
   try {
     // Signed out: a reminder once a day, and the memory server gets no credential.
     const first = JSON.parse((await run("session-start.mjs", { env, input: { cwd: project, source: "startup" } })).out);
@@ -117,6 +93,7 @@ test("signing in, recalling, saving, refreshing and signing out", async () => {
     const status = await run("status.mjs", { env });
     assert.match(status.out, /Signed in to Geniffy since \d{4}-\d{2}-\d{2}, reading and saving\./);
     assert.match(status.out, /Last saved: .* from demo-app\./);
+    assert.match(status.out, /Geniffy for Claude Code \d+\.\d+\.\d+\./);
 
     // Paused: recall goes on, saving stops; resumed: it saves again.
     assert.match((await run("pause.mjs", { env, args: ["on"] })).out, /paused/);

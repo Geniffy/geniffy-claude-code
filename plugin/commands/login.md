@@ -1,8 +1,8 @@
 ---
 description: Sign in to Geniffy, so Claude remembers you and your projects across sessions
-allowed-tools: Bash(node:*)
+allowed-tools: Bash(node:*), PowerShell(node:*)
 ---
-Run this command with the Bash tool and a timeout of 300000 ms. It opens the user's browser and waits while they sign in, so let it finish:
+Run this command with the Bash tool (or the PowerShell tool, where there is no Bash) and a timeout of 300000 ms. It opens the user's browser and waits while they sign in, so let it finish:
 
 node "${CLAUDE_PLUGIN_ROOT}/scripts/login.mjs"
 

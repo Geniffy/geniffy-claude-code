@@ -6,15 +6,23 @@
 // gone is never handed out (skills.mjs). 0.5: its attempts that did not work too, and the live ones are kept for the
 // warning before the same command runs again; and in a folder Claude Code was never told to trust (a script running
 // Claude over code it was handed), Geniffy stays out of the session unless this computer has GENIFFY_API_KEY.
-import { credentials, hookInput, projectName, reply, setState, state, sweepTurns, tool, trusted } from "./lib.mjs";
+import {
+  asking, canSave, credentials, cursorOf, hookInput, jobsWaiting, keepCursor, projectDir, projectName, reply,
+  setSessionHead, setState, state, sweepTurns, tool, trusted,
+} from "./lib.mjs";
 import { keepKnown } from "./moments.mjs";
+import { sendWaiting } from "./outbox.mjs";
+import { gitInfo } from "./record.mjs";
 import { checkSkills } from "./skills.mjs";
 
+const began = new Date(performance.timeOrigin).toISOString();
 const input = await hookInput();
-const project = projectName(input.cwd);
+const session = String(input.session_id || "").slice(0, 200);
+const dir = projectDir(input);
+const project = projectName(dir);
 sweepTurns();
 
-if (credentials() && !trusted(input.cwd)) {
+if (credentials() && !trusted(dir)) {
   reply({
     hookSpecificOutput: {
       hookEventName: "SessionStart",
@@ -47,10 +55,23 @@ if (!credentials()) {
   process.exit(0);
 }
 
+if (canSave()) sendWaiting();   // what could not be sent when an earlier session ended
+
+// Before its first turn: a forked session begins with a copy of the one it came from, saved from there already, so only
+// what comes after this moment is this one's; and the commit the folder is on, so the first save can say which are new
+// (one still being saved from before the session was closed says its own first).
+if (session && canSave() && input.source !== "compact") {
+  try {
+    if (input.source === "fork" && !cursorOf(session)) keepCursor(session, { bytes: 0, after: began, subs: began });
+    const head = jobsWaiting(session) ? null : gitInfo(dir)?.head;
+    if (head) setSessionHead(session, head, began);
+  } catch {}
+}
+
 const intro = "You have this user's Geniffy memory: what they and their AI tools went through before, each part from a " +
   "real source. Use it when it helps and don't recite it. When it doesn't cover something, say so instead of " +
   "guessing. The memory tools can find more (briefing with a cue, search, ask).";
-const BUDGET = 5000;
+const BUDGET = 7000;
 
 function done(text, count, what) {
   reply({
@@ -68,7 +89,7 @@ function done(text, count, what) {
 // What each skill names, looked for on disk first, within a few seconds; nothing here stops the briefing. 0.6: what
 // the list held is kept as counts and the files its attempts and rules name, so a prompt and an edit can be met
 // with what applies without asking Geniffy each time (moments.mjs).
-const looked = await checkSkills(project, input.cwd).catch(() => null);
+const looked = await checkSkills(project, dir, { session }).catch(() => null);
 if (looked?.listed) {
   try {
     keepKnown(project, looked.listed, looked.gone || []);
@@ -78,7 +99,7 @@ if (looked?.listed) {
 // The briefing: one read of everything the moment needs.
 let briefed = null;
 try {
-  briefed = await tool("briefing", { project, budget_chars: BUDGET }, { timeoutMs: 8000 });
+  briefed = await tool("briefing", { project, budget_chars: BUDGET, ...asking(session) }, { timeoutMs: 8000 });
 } catch (err) {
   if (err?.name === "NotSignedIn" && !credentials()) {
     signedOut();

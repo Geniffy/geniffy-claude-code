@@ -1,54 +1,46 @@
-// Stop, run in the background: when Claude finishes a turn, save it to Geniffy whole. Everything the session's
-// transcript gained since the last save goes: what the person and Claude said, and every tool Claude ran with what
-// came back, secrets removed and long code and output cut short. Geniffy learns facts only from what was said; the
-// tool turns tell it what happened, so the next session can pick up where this one stands. Every turn of a session
-// goes into one note for the whole session (its id is sent along), under the project it was in. Without a
-// transcript (an older Claude Code), the turn's prompts and Claude's last reply go, as before.
+// When Claude finishes a turn (Stop), when an error cuts one off (StopFailure) and when the session ends (SessionEnd):
+// what the session gained since its last save is saved to Geniffy whole. What the person and Claude said and every tool
+// Claude ran with what came back, secrets removed and long code and output cut short; beside them, for the person's
+// Sessions page, the lines each edit changed and the tokens used. Geniffy learns facts only from what was said; the
+// tool turns tell it what happened, so the next session can pick up where this one stands. Every turn of a session goes
+// into one note for the whole session, under the project it was opened in.
+//
+// The save itself is a process of its own (save.mjs): the hook hands it over and is done, so Claude Code never waits,
+// and closing it (or `claude -p` ending a moment after its answer) does not cut the save off.
 import {
-  batches, canSave, exchange, gitInfo, hookInput, markSaved, projectName, readJson, removeFile, sessionHead,
-  sessionInfo, sessionMessages, setSessionHead, setState, tool, trusted, turnFile, unsaved, worthSaving,
+  apiKey, canSave, cursorOf, hookInput, keepCursor, projectDir, readJson, removeFile, trusted, turnFile,
 } from "./lib.mjs";
+import { sizeOf } from "./lines.mjs";
+import { handOver, underWay } from "./outbox.mjs";
 
 const input = await hookInput();
-const name = turnFile(input.session_id);
-const turn = readJson(name);
-removeFile(name);
+const event = String(input.hook_event_name || "Stop");
+const session = String(input.session_id || "").slice(0, 200);
+if (!session) process.exit(0);
 
-const session = input.session_id ? String(input.session_id).slice(0, 200) : null;
-if (!canSave() || !trusted(input.cwd || turn?.cwd)) {
-  // paused, signed out, allowed to read only, or a folder Claude Code was never told to trust (0.5): what happened
-  // meanwhile is never sent, not even later
-  const skipped = session && input.transcript_path ? unsaved(session, input.transcript_path) : null;
-  if (skipped) markSaved(session, skipped.upTo);
-} else {
-  const project = projectName(input.cwd || turn?.cwd);
-  const fresh = session && input.transcript_path ? unsaved(session, input.transcript_path) : null;
-  const messages = fresh ? sessionMessages(fresh.lines)
-    : turn ? (exchange(turn.prompts || [], input.last_assistant_message) || []) : [];
-  try {
-    if (messages.length && worthSaving(messages)) {
-      const parts = batches(messages);
-      // 0.6: what only Claude Code sees of the session goes with its first part (the Sessions page)
-      const info = fresh ? sessionInfo(fresh.lines) : {};
-      const repo = session ? gitInfo(input.cwd || turn?.cwd, sessionHead(session)) : null;
-      const meta = { tool: "claude-code", ...(info.version ? { tool_version: info.version } : {}),
-                     ...(info.model ? { model: info.model } : {}), ...(info.branch ? { branch: info.branch } : {}),
-                     ...(repo ? { head: repo.head, ...(repo.remote ? { remote: repo.remote } : {}),
-                                  ...(repo.commits.length ? { commits: repo.commits } : {}) } : {}) };
-      for (const [i, part] of parts.entries()) {
-        const args = { messages: part.map(({ line, ...m }) => m), title: `Claude Code: ${project}`, project };
-        if (session) args.session = session;
-        if (session && i === 0) args.session_meta = meta;
-        await tool("remember", args, { timeoutMs: 30000 });
-        // saved up to the first line the next part starts with: after a failure, only what is left goes again
-        if (fresh) markSaved(session, fresh.from + (i + 1 < parts.length ? parts[i + 1][0].line : fresh.lines.length));
-      }
-      if (session && repo) setSessionHead(session, repo.head);
-      setState({ last_saved_at: new Date().toISOString(), last_saved_project: project, last_error: null });
-    } else if (fresh) {
-      markSaved(session, fresh.upTo); // nothing worth a memory: not read again
-    }
-  } catch (err) {
-    setState({ last_error: `${new Date().toISOString()} ${err.message}` });
-  }
+let turn = null;
+if (event === "Stop") {
+  turn = readJson(turnFile(session));
+  removeFile(turnFile(session));
 }
+const dir = projectDir({ cwd: input.cwd || turn?.cwd });
+const transcript = input.transcript_path ? String(input.transcript_path) : null;
+
+if (!canSave() || !trusted(dir)) {
+  // paused, signed out, allowed to read only, or a folder Claude Code was never told to trust: what happened meanwhile
+  // is never sent, not even later
+  const size = transcript ? sizeOf(transcript) : -1;
+  const now = new Date().toISOString();
+  if (size >= 0) keepCursor(session, { bytes: Math.max(size, cursorOf(session)?.bytes || 0), after: now, subs: now });
+  process.exit(0);
+}
+
+const job = await handOver({ session, transcript, dir, cwd: input.cwd, event, last: input.last_assistant_message, prompts: turn?.prompts });
+
+// A server or CI may switch the machine off as soon as Claude Code is done, the save with it, so there the end of the
+// session waits for it as long as Claude Code lets a hook: 1.5 seconds, or what CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS says
+if (event === "SessionEnd" && apiKey()) {
+  const most = (Number(process.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS) || 1500) - 250;
+  while (performance.now() < most && underWay(job)) await new Promise((ok) => setTimeout(ok, 40));
+}
+process.exit(0);

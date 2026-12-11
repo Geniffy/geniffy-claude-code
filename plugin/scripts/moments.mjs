@@ -1,17 +1,17 @@
-// Two more moments Geniffy speaks at in Claude Code (0.6), beside the start of a session, a failed command and the
-// command about to run again:
+// Two more moments Geniffy speaks at, beside the start of a session, a failed command and the command about to run again.
+// The same file in the Claude Code and Codex add-ons, whose hooks can do both:
 //
 //   a prompt     when what the person just asked bears on a fix this project proved, or on one it tried that did not
-//                work, Claude gets it with the prompt, once a session. Nothing is asked of Geniffy in a project that
+//                work, the agent gets it with the prompt, once a session. Nothing is asked of Geniffy in a project that
 //                has learned no fix and no attempt yet, so nearly every prompt costs one small file read.
-//   an edit      before Claude changes a file that an attempt that did not work changed, or that one of the project's
-//                rules names, Claude is told, once a session. Nothing is ever stopped.
+//   an edit      before the agent changes a file that an attempt that did not work changed, or that one of the
+//                project's rules names, it is told, once a session. Nothing is ever stopped.
 //
 // What makes both cheap is what the start of a session keeps on this computer (keepKnown): how many skills, attempts
 // and rules the project has, and the files the attempts and rules name, by id. Never what any of them says: that is
 // asked for only when one applies.
 import path from "node:path";
-import { credentials, readJson, scrub, tool, writeJson } from "./lib.mjs";
+import { asking, credentials, readJson, scrub, tool, writeJson } from "./lib.mjs";
 import { repoRoot } from "./skills.mjs";
 
 export const KNOWN_FOR_MS = 14 * 24 * 3600_000;
@@ -32,6 +32,18 @@ export function filesNamed(text) {
   return out;
 }
 
+const RULE_WORDS = ["title", "statement", "applies_when", "do", "dont", "why", "example"];
+
+// a rule in one line: what to do, then when it applies, what to do and not to do, and why. One that Geniffy has not
+// worded that way yet says its statement
+function ruleLine(r) {
+  const part = (label, text) => (String(text || "").trim() ? ` ${label}: ${String(text).trim()}` : "");
+  const said = String(r.title || "").trim();
+  if (!said) return `- Rule: ${String(r.statement).trim()}${r.applies_when ? ` (when: ${r.applies_when})` : ""}`;
+  return `- Rule: ${said}${/[.!?]$/.test(said) ? "" : "."}${part("When", r.applies_when)}${part("Do", r.do)}` +
+    `${part("Don't", r.dont)}${part("Why", r.why)}`;
+}
+
 const key = (f) => String(f || "").trim().replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
 
 export function keepKnown(project, listed, gone = []) {
@@ -46,7 +58,7 @@ export function keepKnown(project, listed, gone = []) {
     files[k] = [...(files[k] || []).filter((x) => x.id !== id), { id, kind }];
   };
   for (const a of attempts) for (const f of a.mentions?.files || []) add(f, a.id, "attempt");
-  for (const r of rules) for (const f of filesNamed(`${r.statement || ""} ${r.applies_when || ""}`)) add(f, r.id, "rule");
+  for (const r of rules) for (const f of filesNamed(RULE_WORDS.map((k) => r[k] || "").join(" "))) add(f, r.id, "rule");
   const out = { at: Date.now(), skills: skills.length, attempts: attempts.length, rules: rules.length, files };
   writeJson(knownName(project), out);
   return out;
@@ -62,7 +74,7 @@ const markRecalled = (session, ids) =>
   writeJson(recalledName(session), { ids: [...new Set([...recalled(session), ...ids])], at: Date.now() });
 
 // ── a prompt ─────────────────────────────────────────────────────────────────────────────────────────────────
-// Resolves to { text, notice } for Claude to get with the prompt, or null: a short or slash prompt, a project with
+// Resolves to { text, notice } for the agent to get with the prompt, or null: a short or slash prompt, a project with
 // nothing learned, nothing that bears on it, or all of it told already this session.
 export async function recallForPrompt({ session, project, prompt }) {
   const words = String(prompt || "").trim();
@@ -71,7 +83,7 @@ export async function recallForPrompt({ session, project, prompt }) {
   if (!k || !(k.skills + k.attempts)) return null;
   let found;
   try {
-    found = await tool("skills", { project, error: scrub(words).slice(0, 2000), limit: 2 }, { timeoutMs: 2500 });
+    found = await tool("skills", { project, error: scrub(words).slice(0, 2000), limit: 2, ...asking(session) }, { timeoutMs: 2500 });
   } catch {
     return null;
   }
@@ -91,7 +103,7 @@ export async function recallForPrompt({ session, project, prompt }) {
 }
 
 // ── an edit ──────────────────────────────────────────────────────────────────────────────────────────────────
-// The file as the project's memory names it: relative to the repository, or to the folder Claude is in.
+// The file as the project's memory names it: relative to the repository, or to the folder the agent is in.
 export function fileKeys(file, cwd) {
   const abs = path.resolve(cwd || process.cwd(), String(file || ""));
   const root = repoRoot(cwd) || cwd || process.cwd();
@@ -111,7 +123,10 @@ export function namesFile(project, file, cwd) {
   return hits;
 }
 
-// Resolves to { text, notice } before the edit, or null (nearly always, after one file read).
+// Resolves to { text, notice } before the edit, or null (nearly always, after one file read). A file that many things
+// name gets them a few at a time, the next ones with its next edit.
+const MOST_SAID = 6;
+
 export async function beforeEdit({ session, project, file, cwd }) {
   if (!credentials() || !file) return null;
   const told = recalled(session);
@@ -119,17 +134,16 @@ export async function beforeEdit({ session, project, file, cwd }) {
   if (!hits.length) return null;
   let listed;
   try {
-    listed = await tool("skills", { project, limit: 50 }, { timeoutMs: 3000 });
+    listed = await tool("skills", { project, limit: 50, ...asking(session) }, { timeoutMs: 3000 });
   } catch {
     return null;
   }
-  const ids = new Set(hits.map((h) => h.id));
+  const ids = new Set(hits.map((h) => h.id).slice(0, MOST_SAID));
   const lines = [
     ...(Array.isArray(listed?.attempts) ? listed.attempts : [])
       .filter((a) => ids.has(a?.id) && typeof a.line === "string" && a.line.trim()).map((a) => a.line.trim()),
     ...(Array.isArray(listed?.rules) ? listed.rules : [])
-      .filter((r) => ids.has(r?.id) && typeof r.statement === "string" && r.statement.trim())
-      .map((r) => `- Rule: ${r.statement.trim()}${r.applies_when ? ` (when: ${r.applies_when})` : ""}`),
+      .filter((r) => ids.has(r?.id) && String(r.title || r.statement || "").trim()).map(ruleLine),
   ];
   markRecalled(session, [...ids]);
   if (!lines.length) return null;

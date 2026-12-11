@@ -44,7 +44,11 @@ with Node.js 18 or later, so `node` needs to be on your `PATH`.
 On a server, in CI, or in a cloud session (Claude Code on the web, or a cloud environment in the Claude app), the
 browser can't reach the machine Claude Code runs on: set `GENIFFY_API_KEY`, with a key from **API keys** in the
 Geniffy app, in that machine's environment, and the plugin uses it instead of a sign-in, for its hooks and for its
-memory tools. It reaches your own memory.
+memory tools. It reaches your own memory. Sessions run with `claude -p` are saved too. Where the machine is gone the
+moment Claude Code ends (most CI), also set `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=20000`, so the end of the session
+waits for its last save.
+
+On Windows the plugin works the same with Git Bash and with PowerShell.
 
 ### For a whole team
 
@@ -82,18 +86,19 @@ the `geniffy` marketplace under `/plugin`, Marketplaces.
 | --- | --- |
 | A session starts | Claude gets a short summary: what lasts about you, what is going on now, and what was said before about this project |
 | You send a message | It is kept on your computer until Claude finishes the turn. When what you asked bears on a fix this project proved, or one it tried that didn't work, Claude gets it with your message, once a session |
-| Claude finishes a turn | The exchange is saved to Geniffy in the background, who said what kept, so your words become facts about you and Claude's do not. Your Sessions page in the Geniffy app shows each session: its prompts, every command and edit, what failed, the model, the branch and the commits made, and what it taught |
+| Claude finishes a turn | The exchange is saved to Geniffy in the background, who said what kept, so your words become facts about you and Claude's do not. A turn you stop, close or lose to an error is saved as well, and so is what you type while Claude is still working. Your Sessions page in the Geniffy app shows each session: its prompts, every command and edit, what failed, the model and the tokens used, the branch and the commits made, and what it taught |
 | A fix works | When a test passes after the change, or you say it works, Geniffy keeps it as a skill: its steps, how to check it, and the line that proved it |
 | A fix doesn't work | When a fix is tried and doesn't solve the problem (the command fails, or the same test still fails after it), Geniffy keeps that too: what was tried, why it didn't work and what worked instead. The next session's briefing opens with it |
 | A command fails | The skills this project learned for that error are handed to Claude beside it, with what was tried for it before and didn't work, so a problem solved once is not solved again from zero |
 | Claude is about to run a command that didn't work before | Claude is told first, with why and what worked instead. Nothing is stopped: the command runs as usual if Claude still wants it, and each one is mentioned once a session |
 | Claude is about to change a file the project learned about | When a fix that didn't work changed that file, or one of the project's rules names it ("never hand-edit `src/v4.css`"), Claude is told before the edit, once a session. Nothing is stopped |
 | The command passes after it | The skill counts as having helped; the same error coming back counts as not, and a fix that fails three times without helping retires |
+| Claude works in a worktree | A session in a git worktree, made by Claude Code or by hand, belongs to the project it was made from: it starts with that project's memory and is saved to it |
 | Claude needs more | The memory tools that only read (`search`, `ask`, `fetch`, `profile`, `list_memories`, `skills`, `sessions`) run without asking; saving, correcting and forgetting ask first. `sessions` finds what earlier sessions on the project did |
 
-In the Geniffy app, **Skills, Review** lists what sessions taught lately that nobody has looked at: approve one, put
-it in your own words, or reject it so it is never handed out again. A team that wants a person to approve each new
-skill, fix that didn't work and rule before any agent gets it turns on **Approve before agents use them** there.
+In the Geniffy app, **Skills, Review** holds what shows only across sessions: work that repeats, things you keep
+correcting, risky actions and costly habits. None of it reaches Claude until you approve it. A team that wants a person
+to approve everything a session teaches first turns that on there.
 
 Before a session opens, each skill, and each fix that didn't work, is checked against the code on disk. One whose
 file or function is gone is set aside and never handed out; if it comes back (you were on another branch) it does
@@ -121,11 +126,16 @@ newer fact replaces an older one, and when nothing supports an answer, Claude is
 ## What stays on your computer
 
 - **Secrets.** API keys, tokens, passwords, connection-string passwords and private keys are removed before anything
-  is saved, matched by shape (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`, `password: …` and more).
+  is saved, matched by shape (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`) and by name (`password: …`, `DB_PASSWORD=…` and
+  more). Of a file that holds secrets (`.env`, a key file) only its name and how many of its lines changed are sent,
+  and of a command that prints one (`env`, `cat .env`) never what it printed.
 - **Code.** A long code block is cut short (about 1,200 characters are kept): your repository holds your code, and
-  the memory holds what was decided. [What the plugin sends](https://docs.geniffy.com/mcp/what-claude-code-sends)
-  lists every moment exactly.
-- **Commands.** Slash commands aren't saved.
+  the memory holds what was decided. Each edit sends the lines it changed, with a few around them and cut to a size, to
+  show on your Sessions page: no model reads them and nothing is learned from them. Set `GENIFFY_EDIT_LINES=off` to send
+  only which file changed and by how many lines.
+  [What the plugin sends](https://docs.geniffy.com/mcp/what-claude-code-sends) lists every moment exactly.
+- **Commands.** A slash command that asks Claude for something is saved as you typed it (`/review 123`). Claude Code's
+  own (`/clear`, `/model`) and Geniffy's aren't saved.
 - **Failed commands.** Only the error's first and last lines and the command are sent to find a skill, with secrets
   removed first, and nothing is saved from it.
 - **The skill check.** It reads your files and runs `git` on your computer; only which names were missing is sent.
@@ -133,9 +143,9 @@ newer fact replaces an older one, and when nothing supports an answer, Claude is
   removed) are kept on your computer; what it says stays in Geniffy and is fetched only when a command matches.
 - **Files a fix or a rule names.** To speak before an edit, only the file names and each one's number are kept on your
   computer; what it says is fetched only when Claude is about to change that file.
-- **The session's details.** Each save also sends Claude Code's version, the model, the branch, the commit the folder
-  is on, where the repository lives (with any token in its address removed) and the commits made since the last save,
-  for your Sessions page. Nothing else from git is sent.
+- **The session's details.** Each save also sends Claude Code's version, the model, how many tokens each model used
+  (its sub-agents' too), the branch, the commit the folder is on, where the repository lives (with any token in its
+  address removed) and the commits made since the last save, for your Sessions page. Nothing else from git is sent.
 - **Folders you never trusted.** In a folder Claude Code was never told to trust (a script running Claude over code it
   was handed), nothing is saved and nothing is recalled, unless the computer has `GENIFFY_API_KEY` or it is a Claude
   Code cloud session.
@@ -147,7 +157,7 @@ newer fact replaces an older one, and when nothing supports an answer, Claude is
 
 This is the same memory you can connect to Claude.ai, ChatGPT, Cursor, VS Code and Codex through the
 [Geniffy MCP server](https://github.com/Geniffy/geniffy-mcp). See it, correct it or erase it at
-[geniffy.com/app](https://geniffy.com/app). Your memory is stored in India.
+[geniffy.com/app](https://geniffy.com/app).
 
 ## Develop
 
@@ -158,7 +168,8 @@ claude plugin validate .             # and of the marketplace
 ```
 
 Set `GENIFFY_API_URL` to point the scripts at another Geniffy server, and `GENIFFY_PLUGIN_HOME` to keep their
-files somewhere other than `~/.geniffy/claude-code`.
+files somewhere other than `~/.geniffy/claude-code`. `files.mjs`, `scrub.mjs`, `record.mjs`, `lines.mjs`, `save.mjs`,
+`outbox.mjs` and `skills.mjs` are the same files in every Geniffy add-on.
 
 ## Security
 

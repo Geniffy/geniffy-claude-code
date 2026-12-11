@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.7.0
+
+- **Every turn is saved.** A save now runs in a process of its own, so it finishes after Claude Code has closed: one run
+  with `claude -p`, a turn you stop, one an error cuts off and a session you close are all kept. A session of any
+  length is read from where the last save stopped, and a save that fails is sent with the next one, or when the next
+  session starts, never twice.
+- **What you type while Claude works is yours.** A correction sent before Claude had finished was not saved; it is now.
+  So is a slash command that asks Claude for something, as you typed it (`/review 123`). Claude Code's own summaries,
+  notices and errors are no longer taken for anyone's words.
+- **Background work says how it ended.** A command or an agent sent to the background is saved with how it came out (an
+  exit code, the agent's answer), not only that it started.
+- **The lines an edit changed, and the tokens used.** Each save carries both, for your Sessions page; a sub-agent's tokens
+  are counted in. No model reads the lines and nothing is learned from them. `GENIFFY_EDIT_LINES=off` sends only which
+  file changed and by how many lines.
+- **More secrets are caught on your computer.** A secret is now also known by its name in any form (`DB_PASSWORD=…`,
+  `"client_secret": "…"`), where before some were removed only once they reached Geniffy. Of a file that holds secrets
+  only its name and its line counts are sent, and never what a command that prints one printed.
+- **No odd character stops a save.** Output with a zero byte or half an emoji in it, as some Windows tools print, kept a
+  session from being saved from then on. Both are taken out, and so are a terminal's colours and progress bars.
+- **Two hooks at once, on Windows.** When two of the plugin's hooks use one of its files in the same moment, neither
+  loses what the other wrote: not your sign-in, not how far a session was saved, not a pause.
+- **Windows without Git Bash.** Claude Code runs commands in PowerShell there, and the fix for a failed command, the
+  warning before one that did not work, and Geniffy's slash commands now work in it as they do in Bash.
+- **Worktrees.** A session in a git worktree, made by Claude Code or by hand, belongs to the project it was made from:
+  it starts with that project's memory and is saved to it.
+- **A fuller briefing.** A session opens with up to 7,000 characters of it, so a project that learned a lot still opens
+  with every one of its rules.
+- **Forks and pulls.** A forked session saves what is its own, not the history it was given, and commits that came in
+  with a pull or another branch are not shown as the session's.
+- **Who a rule is for.** Each request says it comes from Claude Code, so a rule or a skill kept to other tools is not
+  handed to it, and the Geniffy app can say how many sessions used one. A rule now arrives in one shape: what to do,
+  when, what not to do, and why.
+
 ## 0.6.0
 
 - **Every session, on your Sessions page.** Each save now says what only Claude Code sees of the session: its version,
