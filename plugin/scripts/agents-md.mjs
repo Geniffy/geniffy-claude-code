@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { credentials, projectDir, projectName, tool, trusted } from "./lib.mjs";
+import { real } from "./moments.mjs";
 import { repoRoot } from "./skills.mjs";
 
 const START = "<!-- geniffy:start -->";
@@ -40,13 +41,13 @@ async function main() {
   }
   const md = typeof out?.markdown === "string" ? out.markdown : "";
   if (!md.includes(START) || !md.includes(END)) return "This Geniffy has no AGENTS.md section to give yet.";
-  const file = path.join(repoRoot(cwd) || cwd, "AGENTS.md");
+  const file = path.join(real(repoRoot(cwd) || cwd), "AGENTS.md");
   let text = "";
   try {
     text = fs.readFileSync(file, "utf8");
   } catch {}
   const next = placed(text, md);
-  const where = path.relative(cwd, file) || "AGENTS.md";
+  const where = path.relative(real(cwd), file);
   if (next === text) return `${where} already says what ${project} learned.`;
   fs.writeFileSync(file, next);
   return `Wrote what ${project} learned into ${where}: ${count(md, "### Fixes that work")} fixes that work, ` +

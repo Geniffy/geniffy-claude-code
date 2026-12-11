@@ -10,6 +10,7 @@
 // What makes both cheap is what the start of a session keeps on this computer (keepKnown): how many skills, attempts
 // and rules the project has, and the files the attempts and rules name, by id. Never what any of them says: that is
 // asked for only when one applies.
+import fs from "node:fs";
 import path from "node:path";
 import { asking, credentials, readJson, scrub, tool, writeJson } from "./lib.mjs";
 import { repoRoot } from "./skills.mjs";
@@ -103,12 +104,31 @@ export async function recallForPrompt({ session, project, prompt }) {
 }
 
 // ── an edit ──────────────────────────────────────────────────────────────────────────────────────────────────
+// A folder can have two spellings: the one the agent was started in, and the real one, which git answers with. They
+// differ where a link or a short Windows name is on the way to it. A file that is not there yet is in a folder that is.
+export function real(p) {
+  const left = [];
+  for (let at = path.resolve(p); ; at = path.dirname(at)) {
+    try {
+      return path.join(fs.realpathSync.native(at), ...left);
+    } catch {
+      if (path.dirname(at) === at) return path.resolve(p);
+      left.unshift(path.basename(at));
+    }
+  }
+}
+
+function inside(root, file) {
+  const rel = path.relative(root, file);
+  return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? key(rel) : null;
+}
+
 // The file as the project's memory names it: relative to the repository, or to the folder the agent is in.
 export function fileKeys(file, cwd) {
-  const abs = path.resolve(cwd || process.cwd(), String(file || ""));
-  const root = repoRoot(cwd) || cwd || process.cwd();
-  const rel = path.relative(root, abs).replace(/\\/g, "/");
-  return { rel: rel && !rel.startsWith("..") ? key(rel) : null, base: key(path.basename(abs)) };
+  const here = cwd || process.cwd();
+  const abs = path.resolve(here, String(file || "")), name = path.basename(abs);
+  const root = repoRoot(cwd) || here;
+  return { rel: inside(root, abs) || inside(real(root), path.join(real(path.dirname(abs)), name)), base: key(name) };
 }
 
 export function namesFile(project, file, cwd) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- **A project opened through a link.** When its folder was reached through a link, or a short Windows name for one,
+  Claude was not told what the project learned about a file before changing it. It is now, and `/geniffy:agents-md`
+  names the file it wrote as you would.
+
 ## 0.7.0
 
 - **Every turn is saved.** A save now runs in a process of its own, so it finishes after Claude Code has closed: one run

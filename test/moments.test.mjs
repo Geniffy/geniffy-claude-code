@@ -4,10 +4,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { repo, run, signedIn } from "./world.mjs";
-import { filesNamed } from "../plugin/scripts/moments.mjs";
+import { fileKeys, filesNamed } from "../plugin/scripts/moments.mjs";
 import { placed } from "../plugin/scripts/agents-md.mjs";
 
 const LINE = "- Ran python manage.py migrate to fix the failing tests. Why it did not work: it only upgrades data/dev.db.";
@@ -95,6 +96,18 @@ test("the files a rule names are read from its words, never a domain or a versio
   assert.deepEqual(filesNamed("Keep package.json and .env.example in step"), ["package.json", ".env.example"]);
 });
 
+test("a project opened through a link is the same project, and a file outside it is not in it", () => {
+  const { dir } = repo();
+  const link = `${dir}-link`;
+  fs.symlinkSync(dir, link, "junction");
+  const place = (file, cwd) => fileKeys(file, cwd).rel;
+  assert.equal(place(path.join(dir, "src", "v4.css"), dir), "src/v4.css");
+  assert.equal(place(path.join(link, "src", "v4.css"), link), "src/v4.css");
+  assert.equal(place(path.join(link, "src", "v4.css"), dir), "src/v4.css");
+  assert.equal(place(path.join(link, "src", "new", "page.tsx"), link), "src/new/page.tsx", "a file that is not there yet");
+  assert.equal(place(path.join(os.tmpdir(), "other.css"), link), null);
+});
+
 // ----------------------------------------------------------------------------- AGENTS.md
 const SECTION = "<!-- geniffy:start -->\n## What this project learned (shipments)\n\n### Fixes that work\n\n- **Rebuild the " +
   "fixture**\n  1. python tools/make_fixture.py\n\n### Rules\n\n- Never hand-edit src/v4.css\n\n<!-- geniffy:end -->\n";
@@ -122,8 +135,9 @@ test("/geniffy:agents-md writes the project's section into AGENTS.md and leaves 
     const text = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
     assert.ok(text.startsWith("# Agents\n\nUse pnpm.\n\n<!-- geniffy:start -->"));
     assert.equal(fake.s.listed.at(-1).format, "agents_md");
-    const twice = await run("agents-md.mjs", { env, cwd: dir });
-    assert.match(twice.out, /already says what/);
+    fs.symlinkSync(dir, `${dir}-link`, "junction");
+    const twice = await run("agents-md.mjs", { env: { ...env, CLAUDE_PROJECT_DIR: `${dir}-link` }, cwd: dir });
+    assert.match(twice.out, /^AGENTS\.md already says what/, "the same file, opened through a link");
     const status = execFileSync("git", ["status", "--porcelain"], { cwd: dir }).toString();
     assert.match(status, /AGENTS\.md/, "written, not committed");
   } finally {
