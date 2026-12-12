@@ -1,7 +1,6 @@
-// UserPromptSubmit: keep the prompt until Claude finishes the turn, so the two can be saved together. 0.6: when what
-// was asked bears on a fix this project proved, or on one it tried that did not work, Claude gets it with the prompt,
-// once a session (moments.mjs). A project that has learned neither asks Geniffy nothing, so nearly every prompt is
-// one small file read, and the prompt itself always goes on exactly as typed.
+// UserPromptSubmit: keep the prompt until Claude finishes the turn, so the two can be saved together. 0.8: what the
+// project's memory holds that clearly bears on what was asked comes with it, each thing once a session, and nothing
+// when nothing does (moments.mjs). The prompt itself always goes on exactly as typed.
 import {
   canSave, credentials, hookInput, projectDir, projectName, readJson, reply, trusted, turnFile, writeJson,
 } from "./lib.mjs";

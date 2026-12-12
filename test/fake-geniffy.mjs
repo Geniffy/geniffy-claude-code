@@ -10,6 +10,9 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
     clients: new Map(), codes: new Map(), access: new Map(), refresh: new Map(),
     refreshCalls: 0, revoked: [], remembered: [], ended: false, deny: false, scope, accessTtl,
     key: null, briefing: null, briefed: [],   // set briefing to answer the briefing tool, as a Geniffy with briefings does
+    // set turn (args => reply) to answer a briefing asked for one prompt, as a Geniffy with turns (3.13) does; left
+    // null, such a call is answered as any briefing is, as a Geniffy from before turns would
+    turn: null, turns: [],
     // set skills (an array) to answer the skills tools, as a Geniffy with skills does: a skill with `only` is matched
     // only by an error holding those words
     skills: null, matched: [], listed: [], checked: [], outcomes: [],
@@ -120,6 +123,10 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
             { id: "memory:2", title: "y", url: "u", text: "Lunch is at one.", said_at: "2026-09-30T09:00:00Z",
               source: { title: "Call with Priya" } },
           ] });
+        }
+        if (name === "briefing" && args.turn && s.turn) {
+          s.turns.push(args);
+          return toolResult(s.turn(args));
         }
         if (name === "briefing" && s.briefing) {
           s.briefed.push(args);

@@ -1,5 +1,5 @@
-// Claude Code 0.6 (Geniffy 3.11): a prompt gets the fix or the failed attempt it bears on, once a session, and asks
-// nothing in a project that learned neither; a file is met with what the project learned about it before Claude changes
+// Claude Code 0.8 (Geniffy 3.13): a prompt gets what the project's memory holds that clearly bears on it, each thing
+// once a session, and nothing when nothing does; a file is met with what the project learned about it before Claude changes
 // it; and /geniffy:agents-md writes the project's section into AGENTS.md in place.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -23,34 +23,71 @@ const RULE = { id: 40, kind: "rule", title: "Change the app's look in calm.css, 
                why: "The next build writes v4.css again and the change is gone.", example: "" };
 
 // ----------------------------------------------------------------------------- a prompt
-test("a prompt gets the fix it bears on once a session, and a project that learned nothing asks nothing", async () => {
+const FACT = "- [2026-12-01] The test fixture is tests/fixtures/sample.db, made by tools/make_fixture.py";
+
+// a Geniffy with turns: what bears on a prompt about the schema, less what the session was told already
+function turns(fake) {
+  fake.s.turn = (args) => {
+    const left = (xs, told) => xs.filter((x) => !told.includes(x.id));
+    const bears = /schema/i.test(args.cue);
+    const lessons = bears ? left([{ id: 9, statement: "rebuild the fixture" }], args.skip_lessons || []) : [];
+    const memories = bears ? left([{ id: "memory:5", text: FACT }], args.skip_memories || []) : [];
+    const parts = [lessons.length && `Skills that apply (proven steps):\n${CARD}`,
+                   memories.length && `What is known (facts):\n${FACT}`].filter(Boolean);
+    return { turn: true, briefing: parts.join("\n"), lessons, attempts: [], memories };
+  };
+}
+
+test("a prompt gets what bears on it once a session, and nothing when nothing does", async () => {
   const { fake, env } = await signedIn();
   const { dir } = repo();
-  fake.s.skills = [FIXTURE];
-  fake.s.attempts = [MIGRATE];
-  fake.s.rules = [RULE];
+  turns(fake);
   const ask = (prompt, session = "p1") => ({ hook_event_name: "UserPromptSubmit", session_id: session, cwd: dir, prompt });
   try {
-    // before the session start has kept what the project learned: nothing is asked
+    // asked from the first prompt on, before the session start has kept anything
     let r = await run("prompt.mjs", { input: ask("The schema version went up again and the tests fail"), env });
     assert.equal(r.code, 0, r.err);
-    assert.equal(r.out, "");
-    assert.equal(fake.s.matched.length, 0);
-    await run("session-start.mjs", { input: { session_id: "p1", cwd: dir }, env });
-    r = await run("prompt.mjs", { input: ask("The schema version went up again and the tests fail"), env });
     const out = JSON.parse(r.out);
     assert.equal(out.hookSpecificOutput.hookEventName, "UserPromptSubmit");
     assert.ok(out.hookSpecificOutput.additionalContext.includes(CARD));
-    assert.equal(out.systemMessage, "Geniffy recalled one thing for this prompt.");
-    assert.equal(fake.s.matched.at(-1).error, "The schema version went up again and the tests fail");
-    // the same again in this session: said once
+    assert.ok(out.hookSpecificOutput.additionalContext.includes(FACT));
+    assert.equal(out.systemMessage, "Geniffy recalled 2 things for this prompt.");
+    const asked = fake.s.turns.at(-1);
+    assert.equal(asked.cue, "The schema version went up again and the tests fail");
+    assert.equal(asked.turn, true);
+    assert.equal(asked.project, path.basename(dir));
+    assert.deepEqual([asked.skip_lessons, asked.skip_memories], [[], []]);
+    assert.equal(asked.tool, "claude-code");
+    // the same again in this session: what it was told is named, and nothing new is said
     r = await run("prompt.mjs", { input: ask("The schema version went up again, the tests fail once more"), env });
     assert.equal(r.out, "");
+    assert.deepEqual([fake.s.turns.at(-1).skip_lessons, fake.s.turns.at(-1).skip_memories], [[9], ["memory:5"]]);
+    // another session is told again; a prompt about something else is told nothing
+    r = await run("prompt.mjs", { input: ask("The schema went up and the tests fail", "p2"), env });
+    assert.ok(JSON.parse(r.out).hookSpecificOutput.additionalContext.includes(CARD));
+    r = await run("prompt.mjs", { input: ask("Rename the sidebar component to Nav please", "p3"), env });
+    assert.equal(r.out, "");
     // a short prompt or a command asks nothing
-    const asked = fake.s.matched.length;
-    await run("prompt.mjs", { input: ask("thanks", "p2"), env });
-    await run("prompt.mjs", { input: ask("/geniffy:status now please ok", "p2"), env });
-    assert.equal(fake.s.matched.length, asked);
+    const n = fake.s.turns.length;
+    await run("prompt.mjs", { input: ask("thanks", "p4"), env });
+    await run("prompt.mjs", { input: ask("/geniffy:status now please ok", "p4"), env });
+    assert.equal(fake.s.turns.length, n);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a Geniffy from before turns sends a whole briefing, so a prompt is told nothing from it", async () => {
+  const { fake, env } = await signedIn();
+  const { dir } = repo();
+  fake.s.briefing = { briefing: "Where things stand (demo):\n- Goal: ship", now: [], due: [], lessons: [], episodes: [],
+                      memories: [] };
+  try {
+    const r = await run("prompt.mjs", { input: { hook_event_name: "UserPromptSubmit", session_id: "o1", cwd: dir,
+                                                 prompt: "The schema version went up again and the tests fail" }, env });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, "");
+    assert.equal(fake.s.briefed.at(-1).turn, true);
   } finally {
     await fake.close();
   }

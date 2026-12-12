@@ -85,7 +85,7 @@ the `geniffy` marketplace under `/plugin`, Marketplaces.
 | When | What happens |
 | --- | --- |
 | A session starts | Claude gets a short summary: what lasts about you, what is going on now, and what was said before about this project |
-| You send a message | It is kept on your computer until Claude finishes the turn. When what you asked bears on a fix this project proved, or one it tried that didn't work, Claude gets it with your message, once a session |
+| You send a message | It is kept on your computer until Claude finishes the turn. What your memory holds that clearly bears on what you asked comes with it: the memories, rules, skills and lessons, and what was tried before and didn't work. Each thing once a session, and nothing at all when nothing clearly bears on it, which is most messages |
 | Claude finishes a turn | The exchange is saved to Geniffy in the background, who said what kept, so your words become facts about you and Claude's do not. A turn you stop, close or lose to an error is saved as well, and so is what you type while Claude is still working. Your Sessions page in the Geniffy app shows each session: its prompts, every command and edit, what failed, the model and the tokens used, the branch and the commits made, and what it taught |
 | A fix works | When a test passes after the change, or you say it works, Geniffy keeps it as a skill: its steps, how to check it, and the line that proved it |
 | A fix doesn't work | When a fix is tried and doesn't solve the problem (the command fails, or the same test still fails after it), Geniffy keeps that too: what was tried, why it didn't work and what worked instead. The next session's briefing opens with it |

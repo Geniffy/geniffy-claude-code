@@ -1,15 +1,15 @@
 // Two more moments Geniffy speaks at, beside the start of a session, a failed command and the command about to run again.
 // The same file in the Claude Code and Codex add-ons, whose hooks can do both:
 //
-//   a prompt     when what the person just asked bears on a fix this project proved, or on one it tried that did not
-//                work, the agent gets it with the prompt, once a session. Nothing is asked of Geniffy in a project that
-//                has learned no fix and no attempt yet, so nearly every prompt costs one small file read.
+//   a prompt     what the project's memory holds that clearly bears on what the person just asked comes with it: the
+//                memories, rules, skills and lessons, and what was tried and did not work. Each once a session, and
+//                nothing at all when nothing clearly bears on it, which is most prompts (Geniffy's turn briefing).
 //   an edit      before the agent changes a file that an attempt that did not work changed, or that one of the
 //                project's rules names, it is told, once a session. Nothing is ever stopped.
 //
-// What makes both cheap is what the start of a session keeps on this computer (keepKnown): how many skills, attempts
+// What makes an edit cheap is what the start of a session keeps on this computer (keepKnown): how many skills, attempts
 // and rules the project has, and the files the attempts and rules name, by id. Never what any of them says: that is
-// asked for only when one applies.
+// asked for only when one applies. A prompt is one quick read, cut off after two and a half seconds.
 import fs from "node:fs";
 import path from "node:path";
 import { asking, credentials, readJson, scrub, tool, writeJson } from "./lib.mjs";
@@ -75,32 +75,35 @@ const markRecalled = (session, ids) =>
   writeJson(recalledName(session), { ids: [...new Set([...recalled(session), ...ids])], at: Date.now() });
 
 // ── a prompt ─────────────────────────────────────────────────────────────────────────────────────────────────
-// Resolves to { text, notice } for the agent to get with the prompt, or null: a short or slash prompt, a project with
-// nothing learned, nothing that bears on it, or all of it told already this session.
+// Resolves to { text, notice } for the agent to get with the prompt, or null: a short or slash prompt, nothing that
+// clearly bears on it, all of it told already this session, or a Geniffy from before turns (it would send a whole
+// briefing, so it is not used).
+export const TURN_CHARS = 2500;
+const HEAD = "Geniffy: from this project's memory, this may bear on what was just asked. Check that it fits before " +
+  "you use it, and say so when it does not.";
+const list = (x) => (Array.isArray(x) ? x : []);
+
 export async function recallForPrompt({ session, project, prompt }) {
   const words = String(prompt || "").trim();
   if (!credentials() || words.startsWith("/") || words.split(/\s+/).length < 4) return null;
-  const k = known(project);
-  if (!k || !(k.skills + k.attempts)) return null;
+  const told = recalled(session);
   let found;
   try {
-    found = await tool("skills", { project, error: scrub(words).slice(0, 2000), limit: 2, ...asking(session) }, { timeoutMs: 2500 });
+    found = await tool("briefing", {
+      project, cue: scrub(words).slice(0, 4000), turn: true, budget_chars: TURN_CHARS,
+      skip_lessons: told.filter(Number.isInteger), skip_memories: told.filter((x) => /^memory:\d+$/.test(x)),
+      ...asking(session),
+    }, { timeoutMs: 2500 });
   } catch {
     return null;
   }
-  const told = recalled(session);
-  const skills = (Array.isArray(found?.skills) ? found.skills : [])
-    .filter((s) => Number.isInteger(s?.id) && !told.includes(s.id) && typeof s.card === "string" && s.card.trim());
-  const tried = (Array.isArray(found?.attempts) ? found.attempts : [])
-    .filter((a) => Number.isInteger(a?.id) && !told.includes(a.id) && typeof a.line === "string" && a.line.trim());
-  if (!skills.length && !tried.length) return null;
-  markRecalled(session, [...skills, ...tried].map((x) => x.id));
-  const parts = ["Geniffy: from earlier sessions on this project, this may bear on what was just asked. Check that it " +
-    "fits before you use it, and say so when it does not."];
-  if (skills.length) parts.push(skills.map((s) => s.card.trim()).join("\n\n"));
-  if (tried.length) parts.push("Tried before and did not work:\n" + tried.map((a) => a.line.trim()).join("\n"));
-  const n = skills.length + tried.length;
-  return { text: parts.join("\n\n"), notice: `Geniffy recalled ${n === 1 ? "one thing" : `${n} things`} for this prompt.` };
+  const said = found?.turn === true && typeof found.briefing === "string" ? found.briefing.trim() : "";
+  if (!said) return null;
+  const lessons = [...list(found.lessons), ...list(found.attempts)].map((x) => x?.id).filter(Number.isInteger);
+  const memories = list(found.memories).map((m) => m?.id).filter((id) => /^memory:\d+$/.test(String(id)));
+  markRecalled(session, [...lessons, ...memories]);
+  const n = lessons.length + memories.length;
+  return { text: `${HEAD}\n\n${said}`, notice: `Geniffy recalled ${n > 1 ? `${n} things` : "one thing"} for this prompt.` };
 }
 
 // ── an edit ──────────────────────────────────────────────────────────────────────────────────────────────────

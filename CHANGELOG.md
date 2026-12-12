@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- **Memory with every message.** What your memory holds that clearly bears on what you just asked comes with it: the
+  memories, rules, skills and lessons, and what was tried before and did not work. Only what clearly bears on it, by its
+  meaning or its own words; each thing once a session; and nothing at all when nothing does, which is most messages.
+  One quick read, given up after two and a half seconds so a message never waits on it. Before, a message brought only
+  the fixes and failed attempts of a project that had learned some.
+
 ## 0.7.1
 
 - **A project opened through a link.** When its folder was reached through a link, or a short Windows name for one,
