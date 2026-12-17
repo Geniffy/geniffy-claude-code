@@ -1,8 +1,10 @@
 // UserPromptSubmit: keep the prompt until Claude finishes the turn, so the two can be saved together. 0.8: what the
 // project's memory holds that clearly bears on what was asked comes with it, each thing once a session, and nothing
-// when nothing does (moments.mjs). The prompt itself always goes on exactly as typed.
+// when nothing does (moments.mjs). The prompt itself always goes on exactly as typed. 0.9: from the place this folder
+// saves into, and a team's sign-in that ended (its person left the team) is said the moment it is found.
 import {
-  canSave, credentials, hookInput, projectDir, projectName, readJson, reply, trusted, turnFile, writeJson,
+  aboutPlaces, canSave, credentials, hookInput, projectDir, projectName, readJson, reply, trusted, turnFile, workIn,
+  writeJson,
 } from "./lib.mjs";
 import { recallForPrompt } from "./moments.mjs";
 
@@ -10,6 +12,7 @@ const input = await hookInput();
 const prompt = String(input.prompt || "").trim();
 const dir = projectDir(input);
 const here = trusted(dir);
+const at = workIn(dir, { pin: here });
 if (prompt && !prompt.startsWith("/") && canSave() && here) {
   const name = turnFile(input.session_id);
   const turn = readJson(name) || { prompts: [] };
@@ -17,11 +20,12 @@ if (prompt && !prompt.startsWith("/") && canSave() && here) {
   turn.cwd = dir;
   writeJson(name, turn);
 }
+let said = null;
 if (prompt && here && credentials()) {
-  const said = await recallForPrompt({ session: input.session_id, project: projectName(dir), prompt })
-    .catch(() => null);
-  if (said) {
-    reply({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: said.text },
-            systemMessage: said.notice });
-  }
+  said = await recallForPrompt({ session: input.session_id, project: projectName(dir), prompt }).catch(() => null);
+}
+const notice = [...(here ? aboutPlaces(at).once : []), said?.notice].filter(Boolean).join("\n");
+if (said || notice) {
+  reply({ ...(said ? { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: said.text } } : {}),
+          ...(notice ? { systemMessage: notice } : {}) });
 }

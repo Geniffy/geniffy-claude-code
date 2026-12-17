@@ -8,7 +8,7 @@
 // The save itself is a process of its own (save.mjs): the hook hands it over and is done, so Claude Code never waits,
 // and closing it (or `claude -p` ending a moment after its answer) does not cut the save off.
 import {
-  apiKey, canSave, cursorOf, hookInput, keepCursor, projectDir, readJson, removeFile, trusted, turnFile,
+  apiKey, canSave, cursorOf, hookInput, keepCursor, placeName, projectDir, readJson, removeFile, trusted, turnFile, workIn,
 } from "./lib.mjs";
 import { sizeOf } from "./lines.mjs";
 import { handOver, underWay } from "./outbox.mjs";
@@ -25,6 +25,7 @@ if (event === "Stop") {
 }
 const dir = projectDir({ cwd: input.cwd || turn?.cwd });
 const transcript = input.transcript_path ? String(input.transcript_path) : null;
+const at = workIn(dir, { pin: trusted(dir) });
 
 if (!canSave() || !trusted(dir)) {
   // paused, signed out, allowed to read only, or a folder Claude Code was never told to trust: what happened meanwhile
@@ -35,7 +36,9 @@ if (!canSave() || !trusted(dir)) {
   process.exit(0);
 }
 
-const job = await handOver({ session, transcript, dir, cwd: input.cwd, event, last: input.last_assistant_message, prompts: turn?.prompts });
+// place: where the session saves now, so a save sent later from elsewhere goes there too
+const job = await handOver({ session, transcript, dir, cwd: input.cwd, event, last: input.last_assistant_message, prompts: turn?.prompts,
+                             ...(apiKey() ? {} : { place: { id: at.id || null, name: placeName(at) } }) });
 
 // A server or CI may switch the machine off as soon as Claude Code is done, the save with it, so there the end of the
 // session waits for it as long as Claude Code lets a hook: 1.5 seconds, or what CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS says

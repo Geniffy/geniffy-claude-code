@@ -6,9 +6,11 @@
 // gone is never handed out (skills.mjs). 0.5: its attempts that did not work too, and the live ones are kept for the
 // warning before the same command runs again; and in a folder Claude Code was never told to trust (a script running
 // Claude over code it was handed), Geniffy stays out of the session unless this computer has GENIFFY_API_KEY.
+// 0.9: the briefing comes from the place this folder saves into (Personal or a team, places.mjs), named when it is a
+// team's or this computer has more than one, and the person is told once where a folder saves.
 import {
-  asking, canSave, credentials, cursorOf, hookInput, jobsWaiting, keepCursor, projectDir, projectName, reply,
-  setSessionHead, setState, state, sweepTurns, tool, trusted,
+  aboutPlaces, asking, canSave, credentials, cursorOf, hookInput, jobsWaiting, keepCursor, placeName, places, projectDir,
+  projectName, reply, setSessionHead, setState, signedInAnywhere, state, sweepTurns, tool, trusted, where, workIn,
 } from "./lib.mjs";
 import { keepKnown } from "./moments.mjs";
 import { sendWaiting } from "./outbox.mjs";
@@ -22,7 +24,7 @@ const dir = projectDir(input);
 const project = projectName(dir);
 sweepTurns();
 
-if (credentials() && !trusted(dir)) {
+if (signedInAnywhere() && !trusted(dir)) {
   reply({
     hookSpecificOutput: {
       hookEventName: "SessionStart",
@@ -34,20 +36,34 @@ if (credentials() && !trusted(dir)) {
   process.exit(0);
 }
 
+const at = workIn(dir, { pin: true });
+let { once, off } = aboutPlaces(at);
+// a sign-in Geniffy ended as this session started (its person left the team): where the folder stands now, and why
+function replaceWhere() {
+  const again = aboutPlaces(workIn(dir));
+  once = [...once, ...again.once];
+  off = again.off;
+}
+const tell = (...lines) => (lines.filter(Boolean).length ? { systemMessage: lines.filter(Boolean).join("\n") } : {});
+
+// Signed out, or this folder saves into no place this computer is signed in to: said to Claude each session, and to the
+// person once a day, unless they were just told why.
 function signedOut() {
   const today = new Date().toISOString().slice(0, 10);
-  const out = {
+  const daily = state().reminded_on !== today;
+  if (daily) setState({ reminded_on: today });
+  reply({
     hookSpecificOutput: {
       hookEventName: "SessionStart",
-      additionalContext: "The Geniffy memory plugin is installed but not signed in, so nothing is remembered yet. " +
-        "If the user asks about memory, suggest /geniffy:login.",
+      additionalContext: off
+        ? `Geniffy memory is off in this folder: ${off} Nothing is saved from this session and nothing is recalled into ` +
+          "it. If the user asks, /geniffy:login lets them choose where this folder saves."
+        : "The Geniffy memory plugin is installed but not signed in, so nothing is remembered yet. " +
+          "If the user asks about memory, suggest /geniffy:login.",
     },
-  };
-  if (state().reminded_on !== today) {
-    out.systemMessage = "Geniffy memory is not signed in yet. Run /geniffy:login to connect it.";
-    setState({ reminded_on: today });
-  }
-  reply(out);
+    ...tell(...once, daily && !once.length && (off ? `Geniffy is off in this folder: ${off} Run /geniffy:login here to ` +
+      "choose where it saves." : "Geniffy memory is not signed in yet. Run /geniffy:login to connect it.")),
+  });
 }
 
 if (!credentials()) {
@@ -68,20 +84,28 @@ if (session && canSave() && input.source !== "compact") {
   } catch {}
 }
 
-const intro = "You have this user's Geniffy memory: what they and their AI tools went through before, each part from a " +
-  "real source. Use it when it helps and don't recite it. When it doesn't cover something, say so instead of " +
-  "guessing. The memory tools can find more (briefing with a cue, search, ask).";
+// Whose memory it is, once it was read: a sign-in kept by a plugin from before teams says at its first refresh where it
+// saves.
+const team = () => (where().id ? where().name : null);
 const BUDGET = 7000;
 
 function done(text, count, what) {
+  const intro = (team() ? `You have the Geniffy memory of ${team()}, a team this user is in: what its people and their AI ` +
+      "tools went through before, each part from a real source."
+    : "You have this user's Geniffy memory: what they and their AI tools went through before, each part from a real " +
+      "source.") + " Use it when it helps and don't recite it. When it doesn't cover something, say so instead of " +
+    "guessing. The memory tools can find more (briefing with a cue, search, ask).";
+  // where it came from, said when it is a team's or this computer saves into more than one place
+  const from = team() || places.signIns().length > 1 ? ` from ${placeName(where())}` : "";
   reply({
     hookSpecificOutput: {
       hookEventName: "SessionStart",
       additionalContext: count
         ? `${intro}\n\n${text}`.slice(0, BUDGET + intro.length + 2)
+        : team() ? `${team()}'s Geniffy memory is connected, and holds nothing yet about ${project}. It learns from this session.`
         : `This user's Geniffy memory is connected, and holds nothing yet about them or ${project}. It learns from this session.`,
     },
-    ...(count ? { systemMessage: `Geniffy ${what} for this session.` } : {}),
+    ...tell(...once, count && `Geniffy ${what}${from} for this session.`),
   });
   process.exit(0);
 }
@@ -102,6 +126,7 @@ try {
   briefed = await tool("briefing", { project, budget_chars: BUDGET, ...asking(session) }, { timeoutMs: 8000 });
 } catch (err) {
   if (err?.name === "NotSignedIn" && !credentials()) {
+    replaceWhere();
     signedOut();
     process.exit(0);
   }
@@ -123,6 +148,7 @@ const [profile, found] = await Promise.allSettled([
   tool("search", { query: project, limit: 10 }, { timeoutMs: 6000 }),
 ]);
 if ([profile, found].some((r) => r.status === "rejected" && r.reason?.name === "NotSignedIn") && !credentials()) {
+  replaceWhere();
   signedOut();
   process.exit(0);
 }

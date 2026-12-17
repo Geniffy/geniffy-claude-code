@@ -44,7 +44,7 @@ with Node.js 18 or later, so `node` needs to be on your `PATH`.
 On a server, in CI, or in a cloud session (Claude Code on the web, or a cloud environment in the Claude app), the
 browser can't reach the machine Claude Code runs on: set `GENIFFY_API_KEY`, with a key from **API keys** in the
 Geniffy app, in that machine's environment, and the plugin uses it instead of a sign-in, for its hooks and for its
-memory tools. It reaches your own memory. Sessions run with `claude -p` are saved too. Where the machine is gone the
+memory tools. It reaches the memory it was made in: your own, or a team's. Sessions run with `claude -p` are saved too. Where the machine is gone the
 moment Claude Code ends (most CI), also set `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=20000`, so the end of the session
 waits for its last save.
 
@@ -66,6 +66,19 @@ keeps everyone on the latest version without anyone having to remember:
 ```
 
 Each person still signs in once with `/geniffy:login`; a cloud environment gets `GENIFFY_API_KEY` instead.
+
+### Your own memory and a team's
+
+When you are in a team on Geniffy, the approval screen of `/geniffy:login` asks where the sign-in saves: **Personal**
+or the team. The folder you signed in from saves there from then on, and so do the other repositories of its owner on
+this computer (`github.com/acme`) that never had a place chosen. A repository you open for the first time saves where
+its owner's others were chosen to go, else into Personal, and Claude Code says once where that is. A repository keeps
+its place, so a later sign-in never moves it unseen: to move one, run `/geniffy:login` in it and choose again.
+`/geniffy:status` says where the folder you are in saves, and why.
+
+This computer keeps one sign-in for each place. When you leave a team, its sign-in ends: the plugin says so once, and
+the repositories that saved there save nothing until you choose a place for them again. Nothing goes into Personal
+instead.
 
 ### Updating
 
@@ -115,13 +128,13 @@ newer fact replaces an older one, and when nothing supports an answer, Claude is
 
 | Command | |
 | --- | --- |
-| `/geniffy:login` | Sign in (once per computer) |
-| `/geniffy:status` | Whether you're signed in, whether saving is on, and what was saved last |
+| `/geniffy:login` | Sign in (once per computer). In a team, also choose where this folder saves: Personal or the team |
+| `/geniffy:status` | Whether you're signed in, where this folder saves, whether saving is on, and what was saved last |
 | `/geniffy:pause`, `/geniffy:resume` | Stop or restart saving. Sessions still start with what Geniffy remembers |
 | `/geniffy:remember <text>` | Save something on purpose |
 | `/geniffy:recall <question>` | Ask your memory, with sources |
 | `/geniffy:agents-md` | Write what this project learned (its proven fixes, what didn't work, its rules) into `AGENTS.md`, which every coding tool reads, between two marker lines. Run it again to bring the section up to date; the commit is yours |
-| `/geniffy:logout` | Sign out on this computer |
+| `/geniffy:logout` | Sign out on this computer, from every place |
 
 ## What stays on your computer
 
@@ -150,8 +163,9 @@ newer fact replaces an older one, and when nothing supports an answer, Claude is
   was handed), nothing is saved and nothing is recalled, unless the computer has `GENIFFY_API_KEY` or it is a Claude
   Code cloud session.
 - **Everything, while paused.** `/geniffy:pause` stops saving until you resume.
-- **The sign-in itself** lives in `~/.geniffy/claude-code/`, readable only by you. `/geniffy:logout` ends it at
-  Geniffy and deletes it here.
+- **The sign-ins themselves**, one for each place, and where each repository saves (its folder, and the owner its
+  remote names) live in `~/.geniffy/claude-code/`, readable only by you. `/geniffy:logout` ends them at Geniffy and
+  deletes them here.
 
 ## One memory, in every app
 
@@ -168,8 +182,8 @@ claude plugin validate .             # and of the marketplace
 ```
 
 Set `GENIFFY_API_URL` to point the scripts at another Geniffy server, and `GENIFFY_PLUGIN_HOME` to keep their
-files somewhere other than `~/.geniffy/claude-code`. `files.mjs`, `scrub.mjs`, `record.mjs`, `lines.mjs`, `save.mjs`,
-`outbox.mjs` and `skills.mjs` are the same files in every Geniffy add-on.
+files somewhere other than `~/.geniffy/claude-code`. `files.mjs`, `scrub.mjs`, `record.mjs`, `lines.mjs`, `places.mjs`,
+`save.mjs`, `outbox.mjs` and `skills.mjs` are the same files in every Geniffy add-on.
 
 ## Security
 

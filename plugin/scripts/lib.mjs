@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { alone, read, remove, take, write } from "./files.mjs";
+import { placesIn } from "./places.mjs";
 import { scrub } from "./scrub.mjs";
 
 export { scrub } from "./scrub.mjs";   // skills.mjs, the same file in every Geniffy add-on, takes it from here
@@ -65,10 +66,62 @@ export const setState = (patch) => alone(file("locks/state"), () => writeJson("s
 
 // ── the sign-in ─────────────────────────────────────────────────────────────────────────────────────────
 export class NotSignedIn extends Error {
-  constructor() {
-    super("Not signed in to Geniffy. Run /geniffy:login.");
+  constructor(message = "Not signed in to Geniffy. Run /geniffy:login.") {
+    super(message);
     this.name = "NotSignedIn";
   }
+}
+
+// One sign-in for each place this computer saves into (Personal, a team), and which one each repository uses
+// (places.mjs). A script works with its folder's: a hook names the folder with workIn() as soon as it has it, or with
+// inFolder() when it may well need no sign-in at all (nothing is read until one is); anything else works in the folder
+// it runs in.
+export const places = placesIn(HOME);
+let here = null, folder = null;
+export function workIn(dir, opts) {
+  folder = dir;
+  here = places.whereSaves(dir, opts);
+  return here;
+}
+export function inFolder(dir) {
+  folder = dir;
+  here = null;
+}
+export const where = () => here || (here = places.whereSaves(folder || projectDir()));
+export const signedInAnywhere = () => Boolean(apiKey() || places.signIns().length);
+// how a place is said: "Acme", or "Personal"
+export const placeName = (at) => (at?.id ? at.name : "Personal");
+export const listed = (names, and = "and") => (names.length < 2 ? names.join("")
+  : `${names.slice(0, -1).join(", ")} ${and} ${names.at(-1)}`);
+
+// Where this folder saves and why, as /geniffy:status and /geniffy:login say it.
+export function savesInto(at) {
+  return at.how === "chosen" ? `This folder saves into ${placeName(at)}: you chose it here.`
+    : at.how === "owner" ? `This folder saves into ${placeName(at)}, like your other ${at.owner} repositories.`
+    : `This folder saves into ${placeName(at)}.`;
+}
+
+// What the person is told about where a folder saves, each said once (a team's sign-in that ended, where a folder
+// saves the first time it is used on a computer signed in to more than one place), or each day (a folder that saves
+// nowhere): { once, off }. off: why Geniffy is off in this folder, when it is.
+export function aboutPlaces(at) {
+  const once = places.ended().map((e) => `${String(e.why || `This computer's sign-in to ${e.name} ended.`).trim()
+    .replace(/\s*Sign in again to choose where your agent saves\.?$/, "").replace(/[.\s]+$/, "")}. Sign in again to choose where your agent ` +
+    "saves: /geniffy:login.");
+  const all = places.signIns();
+  if (at.first && all.length > 1) {
+    const others = all.filter((s) => s.id !== at.id).map(placeName);
+    once.push(at.how === "owner"
+      ? `Geniffy saves this folder into ${placeName(at)}, like your other ${at.owner} repositories. To choose another ` +
+        "place, run /geniffy:login here."
+      : `Geniffy saves this folder into ${placeName(at)}. To save it into ${listed(others, "or")} instead, run ` +
+        "/geniffy:login here and choose it.");
+  }
+  const off = at.why === "gone"
+    ? `it saves into ${placeName(at)}, and this computer is no longer signed in to ${at.id ? "that team" : "Personal"}.`
+    : at.why === "choose" ? `this computer is signed in to ${listed(at.names)}, and no place was chosen for this folder.`
+    : null;
+  return { once, off };
 }
 
 // On a server or in CI there is no browser: a key from the Geniffy app works instead of a sign-in, and is used first.
@@ -104,7 +157,7 @@ export function trusted(cwd) {
   }
 }
 
-export const credentials = () => (apiKey() ? { api_key: true, scope: SCOPES } : readJson("credentials.json"));
+export const credentials = () => (apiKey() ? { api_key: true, scope: SCOPES } : where().file ? read(where().file) : null);
 
 // Saving needs a sign-in that allowed it, and saving not paused.
 export const canSave = () => {
@@ -150,15 +203,23 @@ async function withLock(fn) {
 
 const FRESH_FOR_MS = 60_000;
 
-// A token that works for at least another minute, refreshed if it needs to be; null when signed out.
-export async function accessToken({ force = false } = {}) {
+// A sign-in Geniffy ended: deleted here, and a team's said once, in Geniffy's words when it gave its reason.
+function ended(at, why) {
+  places.drop(at, why);
+  here = null;
+}
+
+// A token that works for at least another minute, refreshed if it needs to be; null when signed out. at: the sign-in
+// to use (places.whereSaves), by default the one this process works with, its folder's.
+export async function accessToken({ force = false, at = where() } = {}) {
   if (apiKey()) return apiKey();
-  let creds = credentials();
+  if (!at.file) return null;
+  let creds = read(at.file);
   if (!creds) return null;
   if (!force && creds.expires_at - Date.now() > FRESH_FOR_MS) return creds.access_token;
   const seen = creds.access_token;
   return withLock(async () => {
-    creds = credentials();
+    creds = read(at.file);
     if (!creds) return null;
     if (creds.access_token !== seen || (!force && creds.expires_at - Date.now() > FRESH_FOR_MS)) {
       return creds.access_token; // another process refreshed while this one waited
@@ -173,12 +234,18 @@ export async function accessToken({ force = false } = {}) {
     if (!res.ok) {
       // Only a refusal of the refresh token itself means the sign-in is over; anything else may pass.
       const body = await res.json().catch(() => ({}));
-      if (body.error === "invalid_grant" || body.error === "invalid_client") removeFile("credentials.json");
+      if (body.error === "invalid_grant" || body.error === "invalid_client") {
+        ended(at, body.geniffy_reason ? body.error_description : null);
+      }
       return null;
     }
     const t = await res.json();
-    writeJson("credentials.json", { ...creds, access_token: t.access_token, refresh_token: t.refresh_token || creds.refresh_token,
-                                    expires_at: Date.now() + (t.expires_in || 3600) * 1000, scope: t.scope || creds.scope });
+    // Every answer names the place the sign-in reaches (a Geniffy from before teams names none: Personal).
+    const file = places.rewrite(at.file, {
+      ...creds, access_token: t.access_token, refresh_token: t.refresh_token || creds.refresh_token,
+      expires_at: Date.now() + (t.expires_in || 3600) * 1000, scope: t.scope || creds.scope,
+    }, t.geniffy_place || creds.place);
+    if (file !== at.file) here = null;
     return t.access_token;
   });
 }
@@ -203,18 +270,23 @@ async function rpc(token, method, params, timeoutMs) {
 }
 
 // One JSON-RPC call to Geniffy's MCP server with this computer's sign-in, retried once with a fresh token
-// when the server says the token is no longer good.
-export async function call(method, params = {}, { timeoutMs = 15000 } = {}) {
-  let token = await accessToken();
+// when the server says the token is no longer good. at: the sign-in to call with, by default this process's.
+export async function call(method, params = {}, { timeoutMs = 15000, at = where() } = {}) {
+  let token = await accessToken({ at });
   if (!token) throw new NotSignedIn();
   let res = await rpc(token, method, params, timeoutMs);
   if (res.status === 401) {
-    token = await accessToken({ force: true });
+    token = await accessToken({ force: true, at });
     if (!token) throw new NotSignedIn();
     res = await rpc(token, method, params, timeoutMs);
     if (res.status === 401) throw new NotSignedIn();
   }
   const body = await res.json().catch(() => null);
+  // A sign-in into a team its person is no longer in: it is over, and the person is told once why.
+  if (res.status === 403 && body?.error?.data?.reason === "not_in_team" && !apiKey()) {
+    if (at.file && at.id) ended(at, body.error.message);
+    throw new NotSignedIn(String(body.error.message || "Not signed in to Geniffy. Run /geniffy:login."));
+  }
   if (!res.ok || !body) throw new ToolError(`Geniffy answered HTTP ${res.status}.`);
   if (body.error) throw new ToolError(body.error.message || "Geniffy refused the call.");
   return body.result;

@@ -1,9 +1,13 @@
 // /geniffy:login. Signs this computer in to Geniffy in the browser: the same sign-in Claude.ai and ChatGPT use
 // (OAuth with PKCE), answered by a short-lived listener on 127.0.0.1. Nothing to copy, and no key to keep.
+// 0.9: someone in a team chooses on Geniffy's approval screen where the sign-in saves, Personal or the team, and this
+// folder saves there from now on, with the other repositories of its owner that never had a place chosen (places.mjs).
+// The sign-in kept for that place before is ended at Geniffy: one for each place, never two.
 import { randomBytes } from "node:crypto";
 import http from "node:http";
 import { spawn } from "node:child_process";
-import { MCP_URL, SCOPES, discover, fetchWithin, pkce, writeJson } from "./lib.mjs";
+import { MCP_URL, SCOPES, discover, fetchWithin, listed, pkce, placeName, places, projectDir, trusted } from "./lib.mjs";
+import { placeFrom } from "./places.mjs";
 
 const WAIT_MS = 5 * 60_000;
 
@@ -90,14 +94,32 @@ const exchanged = await fetchWithin(meta.token_endpoint, {
 const tokens = exchanged ? await exchanged.json().catch(() => ({})) : {};
 if (!exchanged?.ok || !tokens.access_token) fail("Geniffy didn't finish the sign-in. Run /geniffy:login to try again.");
 
-writeJson("credentials.json", {
+const place = placeFrom(tokens.geniffy_place);
+const before = places.keep({
   issuer: meta.issuer, client_id: clientId, access_token: tokens.access_token, refresh_token: tokens.refresh_token,
   expires_at: Date.now() + (tokens.expires_in || 3600) * 1000, scope: tokens.scope || SCOPES,
   signed_in_at: new Date().toISOString(),
-});
+}, place);
+if (before?.refresh_token && meta.revocation_endpoint) {
+  await fetchWithin(meta.revocation_endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ token: before.refresh_token, token_type_hint: "refresh_token", client_id: before.client_id }),
+  }, 8000).catch(() => null);
+}
+
+// This folder saves where the person chose, and so do its owner's repositories that never had a place chosen.
+const dir = projectDir();
+const chosen = trusted(dir) ? places.choose(dir, place) : null;
+const all = places.signIns();
 
 const canWrite = String(tokens.scope || SCOPES).includes("memory:write");
 console.log("Signed in to Geniffy.");
+if (chosen && (place.id || all.length > 1)) {
+  console.log(`This folder saves into ${placeName(place)}.` + (chosen.moved.length ? ` So do your other ${chosen.owner} ` +
+    `repositories on this computer: ${listed(chosen.moved)}.` : ""));
+  if (all.length > 1) console.log(`Signed in on this computer to ${listed(all.map(placeName))}.`);
+}
 console.log(canWrite
   ? "Each session now starts with what Geniffy remembers, and what you discuss is saved as you go (/geniffy:pause stops that)."
   : "You allowed reading only, so sessions start with what Geniffy remembers and nothing is saved.");

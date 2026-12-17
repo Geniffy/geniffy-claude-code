@@ -6,7 +6,7 @@
 //   an edit   0.6: when the file was changed by an attempt that did not work, or one of the project's rules names it,
 //             Claude is told before it changes it (moments.mjs beforeEdit).
 // Each is said once a session, and nearly always this is one small file read and nothing is said.
-import { COMMANDS, credentials, hookInput, projectDir, projectName, reply, trusted } from "./lib.mjs";
+import { COMMANDS, credentials, hookInput, inFolder, projectDir, projectName, reply, trusted } from "./lib.mjs";
 import { beforeEdit, namesFile } from "./moments.mjs";
 import { beforeCommand, keptAttempts } from "./skills.mjs";
 
@@ -14,6 +14,7 @@ const EDITS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const input = await hookInput();
 const dir = projectDir(input);
 const project = projectName(dir);
+inFolder(dir);
 let said = null;
 
 if (COMMANDS.has(input.tool_name)) {
