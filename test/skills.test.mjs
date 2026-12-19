@@ -34,7 +34,7 @@ test("a failed command gets the fix this project learned for that error, beside 
     assert.match(out.hookSpecificOutput.additionalContext, /^Geniffy: this project has a proven fix for an error like this one/);
     assert.ok(out.hookSpecificOutput.additionalContext.includes(CARD));
     assert.match(out.hookSpecificOutput.additionalContext, /Check that it fits this error before following it/);
-    assert.equal(out.systemMessage, "Geniffy found a proven fix for this error.");
+    assert.equal(out.systemMessage, "Geniffy: found a proven fix for this error.");
     const [asked] = fake.s.matched;
     assert.equal(asked.project, "shop");
     assert.ok(asked.error.startsWith("Exit code 1\nFAIL src/dates.test.ts"));

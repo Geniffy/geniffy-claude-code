@@ -72,7 +72,7 @@ test("each repository saves where it was chosen, its owner's others follow, and 
     assert.doesNotMatch(own.out, /This folder saves into/);
     assert.ok(fs.existsSync(path.join(home, "credentials.json")), "Personal's sign-in is where it always was");
     const first = await start(world, f.billing.dir);       // a work repository, used before there was a team
-    assert.equal(first.systemMessage, "Geniffy recalled 2 memories for this session.", "one place: nothing new is said");
+    assert.equal(first.systemMessage, "Geniffy: recalled 2 memories", "one place: nothing new is said");
 
     // Signed in to Acme from a work repository: it saves there, and so does the other one of github.com/acme.
     const team = await login(world, f.shipments.dir, ACME);
@@ -83,18 +83,18 @@ test("each repository saves where it was chosen, its owner's others follow, and 
     assert.ok(fs.existsSync(path.join(home, "places", `${ACME.id}.json`)));
 
     const billing = await start(world, f.billing.dir);
-    assert.equal(billing.systemMessage, "Geniffy recalled 2 memories from Acme for this session.");
+    assert.equal(billing.systemMessage, "Geniffy: recalled 2 memories from Acme");
     assert.match(billing.hookSpecificOutput.additionalContext, /^You have the Geniffy memory of Acme, a team this user is in/);
     assert.deepEqual(went(fake, "profile").at(-1), [undefined, ACME.id], "the briefing came from Acme");
 
     // A repository of the same owner, never used: Acme, said once. One outside git: Personal, said once too.
     const api = await start(world, f.api.dir);
     assert.equal(api.systemMessage, "Geniffy saves this folder into Acme, like your other github.com/acme repositories. " +
-      "To choose another place, run /geniffy:login here.\nGeniffy recalled 2 memories from Acme for this session.");
-    assert.equal((await start(world, f.api.dir)).systemMessage, "Geniffy recalled 2 memories from Acme for this session.");
+      "To choose another place, run /geniffy:login here.\nGeniffy: recalled 2 memories from Acme");
+    assert.equal((await start(world, f.api.dir)).systemMessage, "Geniffy: recalled 2 memories from Acme");
     const loose = await start(world, f.loose);
     assert.match(loose.systemMessage, /^Geniffy saves this folder into Personal\. To save it into Acme instead, run \/geniffy:login here and choose it\.\n/);
-    assert.match((await start(world, f.notes.dir)).systemMessage, /from Personal for this session\.$/);
+    assert.match((await start(world, f.notes.dir)).systemMessage, /from Personal$/);
 
     // Each turn is saved where its folder saves.
     await turn(world, f.shipments.dir, "We ship on Tuesdays from the Acme repo.");
@@ -262,7 +262,7 @@ test("a sign-in from an add-on before teams counts as Personal until Geniffy say
     assert.ok(!fs.existsSync(path.join(home, "credentials.json")), "it was Acme's all along");
     assert.equal(JSON.parse(fs.readFileSync(path.join(home, "places", `${ACME.id}.json`), "utf8")).place.name, "Acme");
     assert.match(s.hookSpecificOutput.additionalContext, /^You have the Geniffy memory of Acme, a team this user is in/, "named as read");
-    assert.match(s.systemMessage, /from Acme for this session\./);
+    assert.match(s.systemMessage, /from Acme$/);
 
     // status, whose ping is the first read: it says the place the ping found
     const later = await setup();

@@ -68,7 +68,7 @@ test("each turn is saved whole from the transcript, only what is new, and the ne
     const start = JSON.parse((await run("session-start.mjs", { env, input: { session_id: "s10", cwd: project, source: "startup" } })).out);
     assert.match(start.hookSpecificOutput.additionalContext, /Where things stand \(demo-app\):\n- Focus: the upload limit/);
     assert.equal(start.systemMessage,
-                 "Geniffy briefed you: where things stand, 1 due, 2 earlier episodes, 1 memory for this session.");
+                 "Geniffy: recalled where things stand, 1 thing due, 2 earlier episodes and 1 memory");
     assert.deepEqual(fake.s.briefed[0], { project: "demo-app", budget_chars: 7000, tool: "claude-code", session: "s10" });
   } finally {
     await tidy(world);

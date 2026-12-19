@@ -55,7 +55,7 @@ test("signing in, recalling, saving, refreshing and signing out", async () => {
     assert.match(ctx, /From earlier work on demo-app:\n- The demo-app API is written in Go.  \(2026-10-01\)/);
     assert.doesNotMatch(ctx, /Lunch is at one/, "a search hit that is not about this project stays out");
     assert.match(ctx, /say so instead of guessing/);
-    assert.equal(start.systemMessage, "Geniffy recalled 3 memories for this session.");
+    assert.equal(start.systemMessage, "Geniffy: recalled 3 memories");
 
     // A turn: two prompts (one a slash command, which is not saved), then Claude's reply.
     await run("prompt.mjs", { env, input: { session_id: "s1", cwd: project, prompt: "/geniffy:status" } });

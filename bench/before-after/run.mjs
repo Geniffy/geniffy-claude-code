@@ -47,6 +47,10 @@ const STAMP = args.stamp || new Date().toISOString().replace(/[-:]/g, "").replac
 const RUNS = resolve(args.out || join(HERE, "runs", STAMP));
 const RESULTS = join(HERE, "results");
 const TOOLS = "Bash,Read,Edit,Write,Glob,Grep,TodoWrite";
+// What the add-on says when it hands over a fix, and when a session opens with what it recalled: its words since 0.10
+// (plugin/scripts/labels.mjs, skills.mjs) and the ones before, so a run made earlier counts the same when rescored.
+const HANDED = /Geniffy:? (?:found|this project has) (?:a proven fix|\d+ proven fixes)/;
+const BRIEFED = /Geniffy: recalled where things stand|Geniffy: recalled \d|Geniffy briefed you/;
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -151,7 +155,7 @@ function runClaude({ prompt, cwd, plugin, env, logFile, signature }) {
       const transcript = m.session ? transcriptOf(m.session) : null;
       if (transcript) {
         const said = readFileSync(transcript, "utf8");
-        m.geniffy_handed = (said.match(/Geniffy: this project has (a proven fix|\d+ proven fixes)/g) || []).length;
+        m.geniffy_handed = (said.match(new RegExp(HANDED.source, "g")) || []).length;
       }
       done({ ...m, exit: code, wall_ms: Date.now() - started, timed_out: Date.now() - started >= RUN_MS });
     });
@@ -175,8 +179,8 @@ function measure(stream, signature) {
     let ev;
     try { ev = JSON.parse(line); } catch { continue; }
     if (ev.session_id && !m.session) m.session = ev.session_id;
-    if (/Geniffy found (a proven fix|\d+ proven fixes)/.test(line)) m.geniffy_handed += 1;
-    if (/Geniffy briefed you/.test(line)) m.geniffy_briefed = true;
+    if (HANDED.test(line)) m.geniffy_handed += 1;
+    if (BRIEFED.test(line)) m.geniffy_briefed = true;
     const content = ev.message?.content;
     if (ev.type === "assistant" && Array.isArray(content)) {
       for (const c of content) {

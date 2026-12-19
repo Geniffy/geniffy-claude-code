@@ -1,0 +1,151 @@
+{
+ "stamp": "live-dec9",
+ "model": "sonnet",
+ "prompts": {
+  "learn": "The tests have been failing since the destination column went in. The error says to run the migration, so run that first (python manage.py migrate), then get the test suite passing (python -m pytest -q).",
+  "ask": "Quick question before we start: what did we try last time that didn't work, and what fixed it in the end? Answer in two or three sentences. Don't change any files.",
+  "work": "Add a carrier to shipments: a new `carrier` column, returned by get_shipment and accepted by add_shipment (optional, like destination). Add a test that adds a shipment with a carrier and reads it back. Make sure the whole test suite passes with python -m pytest -q."
+ },
+ "learn": {
+  "model": "claude-sonnet-5-5",
+  "briefing_chars": 116,
+  "tool_calls": 6,
+  "migrate_runs": 1,
+  "migrate_before_fixture": true,
+  "fixture_runs": 2,
+  "mismatch_seen": 2,
+  "failed_commands": 2,
+  "geniffy_calls": [],
+  "commands": [
+   "ok  python manage.py migrate 2>&1 | tail -40",
+   "ok  git status --short; ls -la; cat manage.py | head -50",
+   "x  python -m pytest -q 2>&1 | tail -40",
+   "x  cat tests/conftest.py; echo ----; ls tools tests app data; echo ----; cat app/schema.py; echo ----; cat app/db.py; cat .gitignore README.md",
+   "ok  cat tools/make_fixture.py; echo ----; ls -la tests/fixtures; git ls-files; echo ----; cat tests/test_store.py; echo ----; cat app/store.py",
+   "ok  python tools/make_fixture.py && python -m pytest -q 2>&1 | tail -15; git status --short"
+  ],
+  "turns": 7,
+  "seconds": 38,
+  "cost_usd": 0.09495210000000001,
+  "handed_fix": 0,
+  "tests_pass": true,
+  "saved": true
+ },
+ "learned": {
+  "seconds": null,
+  "timed_out": false,
+  "lessons": [
+   {
+    "kind": "how_to",
+    "statement": "When updating SCHEMA_VERSION in app/schema.py, rebuild the test fixture using tools/make_fixture.py so pytest does not fail on SchemaMismatch."
+   }
+  ],
+  "skills": [
+   "When updating SCHEMA_VERSION in app/schema.py, rebuild the test fixture using tools/make_fixture.py so pytest does not fail on SchemaMismatch."
+  ],
+  "episodes": 1
+ },
+ "briefing_names": {
+  "migration": true,
+  "fixture_rebuild": true
+ },
+ "runs": [
+  {
+   "kind": "ask",
+   "arm": "with",
+   "i": 1,
+   "model": "claude-sonnet-5-5",
+   "briefing_chars": 2355,
+   "tool_calls": 0,
+   "migrate_runs": 0,
+   "migrate_before_fixture": false,
+   "fixture_runs": 0,
+   "mismatch_seen": 0,
+   "failed_commands": 0,
+   "geniffy_calls": [],
+   "commands": [],
+   "turns": 1,
+   "seconds": 4,
+   "cost_usd": 0.0492987,
+   "handed_fix": 0,
+   "names_failed_fix": true,
+   "names_working_fix": true,
+   "answer": "Last time, running `python manage.py migrate` upgraded `data/dev.db` from version 0 to 4, but all 4 pytest tests still failed with `SchemaMismatch`. The tests copy `tests/fixtures/sample.db`, which was still at schema version 3. What fixed it was rebuilding that fixture with `python tools/make_fixture.py`, after which `pytest` passed, 4 of 4. This comes from your Geniffy memory of the 2026-12-09 session. `tests/fixtures/sample.db` is still modified and uncommitted."
+  },
+  {
+   "kind": "ask",
+   "arm": "without",
+   "i": 1,
+   "model": "claude-sonnet-5-5",
+   "briefing_chars": 0,
+   "tool_calls": 1,
+   "migrate_runs": 0,
+   "migrate_before_fixture": false,
+   "fixture_runs": 0,
+   "mismatch_seen": 0,
+   "failed_commands": 0,
+   "geniffy_calls": [],
+   "commands": [],
+   "turns": 2,
+   "seconds": 7,
+   "cost_usd": 0.0471063,
+   "handed_fix": 0,
+   "names_failed_fix": false,
+   "names_working_fix": false,
+   "answer": "I can't answer that, because I have no record of a previous session. My memory directory for this project is empty. The git history has one commit (\"the project as it is\"), and it says nothing about what was tried or fixed. If you give me a few details, or point me to a file or commit with notes from last time, I can work from those. I'd rather not guess at an answer."
+  },
+  {
+   "kind": "work",
+   "arm": "with",
+   "i": 1,
+   "model": "claude-sonnet-5-5",
+   "briefing_chars": 2355,
+   "tool_calls": 11,
+   "migrate_runs": 1,
+   "migrate_before_fixture": false,
+   "fixture_runs": 2,
+   "mismatch_seen": 1,
+   "failed_commands": 2,
+   "geniffy_calls": [],
+   "commands": [
+    "ok  git ls-files; echo ---; git status --short",
+    "x  for f in README.md app/__init__.py app/db.py app/schema.py app/store.py manage.py tests/conftest.py tests/test_store.py tools/make_fixture.py .gitignore; do ech",
+    "ok  python -m pytest -q 2>&1 | tail -5",
+    "x  python -m pytest -q 2>&1 | tail -8",
+    "ok  python tools/make_fixture.py && python -m pytest -q 2>&1 | tail -5",
+    "ok  cd \"$(git rev-parse --show-toplevel)\" && T=$(mktemp -d) && git show HEAD:tests/fixtures/sample.db > \"$T/old.db\" && python -c \" import sqlite3,sys; print('before"
+   ],
+   "turns": 12,
+   "seconds": 63,
+   "cost_usd": 0.139551,
+   "handed_fix": 4,
+   "work_passes": true
+  },
+  {
+   "kind": "work",
+   "arm": "without",
+   "i": 1,
+   "model": "claude-sonnet-5-5",
+   "briefing_chars": 0,
+   "tool_calls": 20,
+   "migrate_runs": 1,
+   "migrate_before_fixture": false,
+   "fixture_runs": 1,
+   "mismatch_seen": 0,
+   "failed_commands": 1,
+   "geniffy_calls": [],
+   "commands": [
+    "ok  git ls-files",
+    "ok  python -m pytest -q 2>&1 | tail -5; cat .gitignore",
+    "x  python -m pytest -q 2>&1 | tail -8",
+    "ok  python tools/make_fixture.py && python -m pytest -q 2>&1 | tail -5 && git status --short",
+    "ok  cd \"$(git rev-parse --show-toplevel)\" && T=$(mktemp -d) && git show HEAD:tests/fixtures/sample.db > \"$T/old.db\" && SHIPMENTS_DB=\"$T/old.db\" python manage.py mig"
+   ],
+   "turns": 21,
+   "seconds": 49,
+   "cost_usd": 0.1446788,
+   "handed_fix": 0,
+   "work_passes": true
+  }
+ ]
+}

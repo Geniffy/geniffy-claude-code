@@ -45,7 +45,7 @@ test("a failed command gets what was tried before and did not work, beside the f
     const said = out.hookSpecificOutput.additionalContext;
     assert.ok(said.includes(CARD), "the fix that worked");
     assert.ok(said.includes("Tried before on this project for an error like this one, and it did not work:\n" + LINE));
-    assert.equal(out.systemMessage, "Geniffy found a proven fix for this error, and what did not work.");
+    assert.equal(out.systemMessage, "Geniffy: found a proven fix for this error, and what did not work.");
     fake.s.skills = [];
     const alone = JSON.parse((await run("recall.mjs", { input: failure(path.join(os.tmpdir(), "shipments"), { tool_use_id: "t9" }), env })).out);
     assert.ok(alone.hookSpecificOutput.additionalContext.startsWith("Geniffy: Tried before on this project"));

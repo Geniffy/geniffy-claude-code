@@ -51,7 +51,7 @@ test("a prompt gets what bears on it once a session, and nothing when nothing do
     assert.equal(out.hookSpecificOutput.hookEventName, "UserPromptSubmit");
     assert.ok(out.hookSpecificOutput.additionalContext.includes(CARD));
     assert.ok(out.hookSpecificOutput.additionalContext.includes(FACT));
-    assert.equal(out.systemMessage, "Geniffy recalled 2 things for this prompt.");
+    assert.equal(out.systemMessage, "Geniffy: recalled 2 memories");
     const asked = fake.s.turns.at(-1);
     assert.equal(asked.cue, "The schema version went up again and the tests fail");
     assert.equal(asked.turn, true);

@@ -119,7 +119,16 @@ too, and if it is still gone a day later it retires. A fix that didn't work also
 same command fixing the same error, or after 90 days without being seen again.
 
 Does it save work? [bench/before-after](bench/before-after) is the test that asks: five small projects with a trap,
-Claude Code run on each with and without this add-on, and every result. Run it yourself.
+Claude Code run on each with and without this add-on, and every result. Does a new session know what the last one
+tried that did not work? [bench/handover](bench/handover) asks that. Run either yourself.
+
+What you see is said in the same words in every agent. While Geniffy looks, the spinner says `Geniffy: retrieving
+relevant memories`. A session opens on what it recalled: `Geniffy: recalled where things stand, 2 things due and 5
+memories`, or `Geniffy: nothing relevant yet` for a project it holds nothing about. A message something bears on gets
+`Geniffy: recalled 2 memories`, and as the session's saves teach Geniffy, `Geniffy: saved 3 memories`. When Geniffy
+does not answer, `Geniffy: could not reach memory, so nothing was recalled`, once a session. The next session here
+opens with the line that closes this one: `Geniffy: your last session here saved 4 memories. Review them:` and the
+session's page.
 
 Geniffy learns the facts in each exchange and keeps each one with the line it came from and when it was said. A
 newer fact replaces an older one, and when nothing supports an answer, Claude is told to say so.
@@ -134,6 +143,7 @@ newer fact replaces an older one, and when nothing supports an answer, Claude is
 | `/geniffy:remember <text>` | Save something on purpose |
 | `/geniffy:recall <question>` | Ask your memory, with sources |
 | `/geniffy:agents-md` | Write what this project learned (its proven fixes, what didn't work, its rules) into `AGENTS.md`, which every coding tool reads, between two marker lines. Run it again to bring the section up to date; the commit is yours |
+| `/geniffy:feedback <text>` | Tell the Geniffy team something: an idea, a problem or praise. You hear back when it ships |
 | `/geniffy:logout` | Sign out on this computer, from every place |
 
 ## What stays on your computer
@@ -182,8 +192,8 @@ claude plugin validate .             # and of the marketplace
 ```
 
 Set `GENIFFY_API_URL` to point the scripts at another Geniffy server, and `GENIFFY_PLUGIN_HOME` to keep their
-files somewhere other than `~/.geniffy/claude-code`. `files.mjs`, `scrub.mjs`, `record.mjs`, `lines.mjs`, `places.mjs`,
-`save.mjs`, `outbox.mjs` and `skills.mjs` are the same files in every Geniffy add-on.
+files somewhere other than `~/.geniffy/claude-code`. Which files every Geniffy add-on shares, and how to send a
+change, is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
 

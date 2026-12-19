@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.10.0
+
+- **What Geniffy did, in the same words in every agent.** While Geniffy looks, Claude Code's spinner says
+  `Geniffy: retrieving relevant memories`. A session opens on what it recalled (`Geniffy: recalled where things stand,
+  2 things due and 5 memories`) or `Geniffy: nothing relevant yet` for a project it holds nothing about; a prompt says
+  `Geniffy: recalled 2 memories` when something bears on it and nothing when nothing does; and as the session's saves
+  teach Geniffy, the next prompt says `Geniffy: saved 3 memories`. A Geniffy that does not answer is said once a
+  session (`Geniffy: could not reach memory, so nothing was recalled`), never as an empty memory. Claude Code shows no
+  line as a session closes, so the next one here opens with it, once: `Geniffy: your last session here saved 4
+  memories. Review them:` and the session's page. A fix for an error now says `Geniffy: found a proven fix for this
+  error`, and a file about to change `Geniffy: recalled 2 memories about calm.css`. Codex, Cursor and OpenCode say the
+  same.
+
+- **Feedback from Claude Code.** `/geniffy:feedback` and what you'd like the Geniffy team to know: an idea, a
+  problem or praise. Claude sends your words as you wrote them through the memory server's feedback tool, with no code,
+  files or memories, and a secret left out. The team reads every message, and you hear from them when what you asked
+  for ships. Neither the command nor its answer is saved to your memory.
+- **Open for contributions.** A contributing guide, issue forms and a pull request template, and a test that what
+  an install holds is whole: the version is the same wherever it is said, every script a hook runs is there and loads,
+  the memory server is Geniffy's own, and nothing private is in what ships.
+- **The handover check, public and repeatable** (`bench/handover`). A first session runs the fix an error names,
+  which fails, then gets the tests passing; fresh sessions are asked what was tried, or given work that meets the same
+  error, with and without the add-on. `node bench/handover/run.mjs --self-check` proves the trap without Geniffy or
+  Claude Code, and the run of 9 December 2026 is in `bench/handover/results`.
+
 ## 0.9.0
 
 - **Your own memory and a team's.** In a team on Geniffy, `/geniffy:login` asks where the sign-in saves, Personal or

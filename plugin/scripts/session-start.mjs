@@ -7,12 +7,15 @@
 // warning before the same command runs again; and in a folder Claude Code was never told to trust (a script running
 // Claude over code it was handed), Geniffy stays out of the session unless this computer has GENIFFY_API_KEY.
 // 0.9: the briefing comes from the place this folder saves into (Personal or a team, places.mjs), named when it is a
-// team's or this computer has more than one, and the person is told once where a folder saves.
+// team's or this computer has more than one, and the person is told once where a folder saves. 0.10: the person sees
+// the same lines as in every agent (labels.mjs): what the briefing recalled, or that nothing is there for the project
+// yet, or that Geniffy could not be reached; and once, what the last session here saved, with its page.
 import {
   aboutPlaces, asking, canSave, credentials, cursorOf, hookInput, jobsWaiting, keepCursor, placeName, places, projectDir,
   projectName, reply, setSessionHead, setState, signedInAnywhere, state, sweepTurns, tool, trusted, where, workIn,
 } from "./lib.mjs";
-import { keepKnown } from "./moments.mjs";
+import { UNREACHABLE, lastSession, opened } from "./labels.mjs";
+import { keepKnown, keepNotes } from "./moments.mjs";
 import { sendWaiting } from "./outbox.mjs";
 import { gitInfo } from "./record.mjs";
 import { checkSkills } from "./skills.mjs";
@@ -89,23 +92,48 @@ if (session && canSave() && input.source !== "compact") {
 const team = () => (where().id ? where().name : null);
 const BUDGET = 7000;
 
-function done(text, count, what) {
+// where the memory came from, named when it is a team's or this computer saves into more than one place
+const shownPlace = () => (team() || places.signIns().length > 1 ? placeName(where()) : "");
+
+// The line that closes the last session here (labels.mjs), said once for each session, however many open after it.
+function closing(last) {
+  const line = lastSession(last), told = Array.isArray(state().closed) ? state().closed : [];
+  if (!line || told.includes(last.url)) return null;
+  setState({ closed: [...told, last.url].slice(-50) });
+  return line;
+}
+
+// text: what the session starts with; counts: what it held, for the person's line (labels.mjs opened); last: the session
+// before this one here, from the briefing.
+function done(text, counts, last = null) {
   const intro = (team() ? `You have the Geniffy memory of ${team()}, a team this user is in: what its people and their AI ` +
       "tools went through before, each part from a real source."
     : "You have this user's Geniffy memory: what they and their AI tools went through before, each part from a real " +
       "source.") + " Use it when it helps and don't recite it. When it doesn't cover something, say so instead of " +
     "guessing. The memory tools can find more (briefing with a cue, search, ask).";
-  // where it came from, said when it is a team's or this computer saves into more than one place
-  const from = team() || places.signIns().length > 1 ? ` from ${placeName(where())}` : "";
   reply({
     hookSpecificOutput: {
       hookEventName: "SessionStart",
-      additionalContext: count
+      additionalContext: text
         ? `${intro}\n\n${text}`.slice(0, BUDGET + intro.length + 2)
         : team() ? `${team()}'s Geniffy memory is connected, and holds nothing yet about ${project}. It learns from this session.`
         : `This user's Geniffy memory is connected, and holds nothing yet about them or ${project}. It learns from this session.`,
     },
-    ...tell(...once, count && `Geniffy ${what}${from} for this session.`),
+    ...tell(...once, opened({ ...counts, held: Boolean(text) }, shownPlace()), closing(last)),
+  });
+  process.exit(0);
+}
+
+// Geniffy did not answer: the session goes on without its memory, and the person is told so, once for the session.
+function unreachable() {
+  if (session) keepNotes(session, { unreachable: true });
+  reply({
+    hookSpecificOutput: {
+      hookEventName: "SessionStart",
+      additionalContext: `${team() ? `${team()}'s` : "This user's"} Geniffy memory is connected, but did not answer just ` +
+        "now, so nothing of it is here. The memory tools may find it later (briefing, search, ask).",
+    },
+    ...tell(...once, UNREACHABLE),
   });
   process.exit(0);
 }
@@ -133,10 +161,8 @@ try {
 }
 if (briefed && typeof briefed.briefing === "string") {
   const n = (k) => (Array.isArray(briefed[k]) ? briefed[k].length : 0);
-  const stands = n("now") ? "where things stand" : null;
-  const parts = [stands, n("due") && `${n("due")} due`, n("episodes") && `${n("episodes")} earlier ${n("episodes") === 1 ? "episode" : "episodes"}`,
-                 n("memories") && `${n("memories")} ${n("memories") === 1 ? "memory" : "memories"}`].filter(Boolean);
-  done(briefed.briefing.trim(), briefed.briefing.trim() ? 1 : 0, `briefed you: ${parts.join(", ") || "what it holds"}`);
+  done(briefed.briefing.trim(), { now: n("now"), due: n("due"), episodes: n("episodes"), lessons: n("lessons"),
+                                  memories: n("memories") }, briefed.last_session);
 }
 
 // An older Geniffy: the profile and what was said about this project.
@@ -152,6 +178,7 @@ if ([profile, found].some((r) => r.status === "rejected" && r.reason?.name === "
   signedOut();
   process.exit(0);
 }
+if (profile.status === "rejected" && found.status === "rejected") unreachable();
 
 const lasting = profile.status === "fulfilled" ? (profile.value.lasting || []).map(words).filter(Boolean).slice(0, 8) : [];
 const current = profile.status === "fulfilled" ? (profile.value.current || []).map(words).filter(Boolean).slice(0, 5) : [];
@@ -170,4 +197,4 @@ if (projectMemories.length) {
              ...projectMemories.map((m) => `- ${m.text}${when(m) ? `  (${when(m)})` : ""}`));
 }
 const total = lasting.length + current.length + projectMemories.length;
-done(lines.join("\n").slice(0, 2400), total, `recalled ${total} ${total === 1 ? "memory" : "memories"}`);
+done(lines.join("\n").slice(0, 2400), { memories: total });

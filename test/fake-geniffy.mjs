@@ -27,6 +27,8 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
     // ({ id: a team's id or null for Personal, name }); left null, answers name no place, as a Geniffy from before
     // teams. placeOf: each sign-in's place; left: the teams the person is no longer in; into: where each tool call went.
     place: null, placeOf: new Map(), left: new Set(), into: [],
+    // 0.10: a Geniffy that does not answer its tools (down), for the line that says so
+    down: false,
   };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, base);
@@ -130,6 +132,7 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
       const toolResult = (data) => ok({ content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data, isError: false });
       if (method === "ping") return ok({});
       if (method === "tools/call") {
+        if (s.down) return json(503, { error: "unavailable" });
         const { name, arguments: args } = params;
         s.into.push({ name, place: place?.id ?? null, project: args?.project });
         if (name === "profile") {
