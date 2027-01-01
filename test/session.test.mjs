@@ -105,8 +105,8 @@ test("what happens while paused is never sent, and a save that fails is sent nex
     fs.writeFileSync(path.join(home, "state.json"), JSON.stringify({ paused: true }));
     await run("capture.mjs", { env, input });
     assert.equal(fake.s.remembered.length, 0, "paused: nothing leaves this computer");
-    // written a moment after the hook, about what happened before it: still from the pause
-    write(transcript, answer("Noted: the staging database is in Pune.", { timestamp: new Date(Date.now() - 500).toISOString() }));
+    // written after the hook: still from the pause
+    write(transcript, answer("Noted: the staging database is in Pune.", { timestamp: new Date().toISOString() }));
     fs.writeFileSync(path.join(home, "state.json"), JSON.stringify({ paused: false }));
     write(transcript, typed("The release goes out on Friday."));
     fake.s.access.clear();      // the server refuses the sign-in: the save fails
@@ -121,6 +121,86 @@ test("what happens while paused is never sent, and a save that fails is sent nex
     assert.deepEqual(jobs(home), [], "the one that failed is done with too");
   } finally {
     await tidy(world);
+  }
+});
+
+test("a turn typed while paused stays out as a whole: saving came back on in the middle of it, or no hook ran", async () => {
+  const world = await signedIn();
+  const { fake, home, env } = world;
+  const { dir, git } = repo();
+  const t = path.join(home, "live.jsonl"), turnEnds = () => run("capture.mjs", { env, input: stop("live", t, { cwd: dir }) });
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const live = (...lines) => write(t, ...lines.map((l) => ({ ...l, timestamp: new Date().toISOString() })));   // as it happens
+  const elsewhere = async (arg) => {                // the same computer, another window
+    await wait(30);
+    const { out } = await run("pause.mjs", { env, args: [arg] });
+    await wait(30);
+    return out;
+  };
+  try {
+    await run("session-start.mjs", { env, input: { session_id: "live", cwd: dir, source: "startup", transcript_path: t } });
+    live(typed("The invoices go out on the 3rd."), answer("Noted, the 3rd."));
+    await turnEnds();
+    assert.equal(fake.s.remembered.length, 1);
+
+    assert.match(await elsewhere("on"), /paused/);
+    live(typed("Between us: two people leave in March."));
+    fs.writeFileSync(path.join(dir, "src/v4.css"), "b{}");
+    git("commit", "-q", "-am", "Take two names off the rota");
+    assert.match(await elsewhere("off"), /back on/);
+    live(answer("Understood: two people leave in March."));
+    await turnEnds();
+    assert.equal(fake.s.remembered.length, 1, "nothing of that turn goes, its answer neither");
+
+    await wait(1100);                                // git keeps whole seconds
+    fs.writeFileSync(path.join(dir, "src/v4.css"), "c{}");
+    git("commit", "-q", "-am", "Write the README");
+    live(typed("Now the README."), answer("Written."));
+    await turnEnds();
+    assert.deepEqual(said(fake.s.remembered[1]), ["Now the README.", "Written."]);
+    assert.deepEqual(fake.s.remembered[1].session_meta.commits.map((c) => c.subject), ["Write the README"]);
+
+    await elsewhere("on");
+    live(typed("The letter from the bank came."), answer("Noted."));   // and the window is closed: no hook
+    await elsewhere("off");
+    live(typed("Back to the tests."), answer("They pass."));
+    await turnEnds();
+    assert.deepEqual(said(fake.s.remembered[2]), ["Back to the tests.", "They pass."]);
+    assert.ok(!/two people|rota|bank/.test(JSON.stringify(fake.s.remembered)), "nothing from a pause was ever sent");
+
+    await elsewhere("off");                          // typed when saving was on: nothing is left out for it
+    live(typed("And the changelog."));
+    await elsewhere("off");
+    live(answer("Done."));
+    await turnEnds();
+    assert.deepEqual(said(fake.s.remembered[3]), ["And the changelog.", "Done."]);
+  } finally {
+    await tidy(world, dir);
+  }
+});
+
+test("a pause made in the Geniffy app holds here too: what it refused is not sent later", async () => {
+  for (const how of ["refused", "told"]) {
+    const world = await signedIn();
+    const { fake, home, env } = world;
+    const t = path.join(home, "live.jsonl"), turnEnds = () => run("capture.mjs", { env, input: stop("live", t) });
+    const live = (...lines) => write(t, ...lines.map((l) => ({ ...l, timestamp: new Date().toISOString() })));
+    try {
+      live(typed("The invoices go out on the 3rd."), answer("Noted, the 3rd."));
+      await turnEnds();
+      fake.s.paused = how;
+      live(typed("Between us: two people leave in March."), answer("Understood, in March."));
+      await turnEnds();
+      assert.deepEqual(jobs(home), [], "nothing waits to be sent again");
+      assert.match((await run("status.mjs", { env })).out, /Saving is paused in Geniffy/);
+      fake.s.paused = null;
+      await run("session-start.mjs", { env, input: { session_id: "next", cwd: project, source: "startup" } });
+      live(typed("Now the README."), answer("Written."));
+      await turnEnds();
+      assert.deepEqual(fake.s.remembered.map(said), [["The invoices go out on the 3rd.", "Noted, the 3rd."], ["Now the README.", "Written."]]);
+    } finally {
+      await tidy(world);
+    }
   }
 });
 

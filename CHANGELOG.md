@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.4
+
+- **What is said while saving is paused is never saved.** `/geniffy:pause` promised that, but words typed in a pause could still
+  be saved after it: when you resumed from another window, or when nothing had run in between. Now nothing said or done
+  between `/geniffy:pause` and `/geniffy:resume` is ever sent, and a session that was open goes on with the next thing you say.
+- **A pause made in the Geniffy app holds here too.** With saving paused under Settings, Data and privacy, what Geniffy
+  refused was kept and sent once saving was on again. It is now dropped.
+
 ## 0.10.3
 
 - **A skill stays while its code is there.** Before a session opens, each skill is checked against the code on disk, and one

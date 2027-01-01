@@ -173,7 +173,7 @@ newer fact replaces an older one, and when nothing supports an answer, Claude is
 - **Folders you never trusted.** In a folder Claude Code was never told to trust (a script running Claude over code it
   was handed), nothing is saved and nothing is recalled, unless the computer has `GENIFFY_API_KEY` or it is a Claude
   Code cloud session.
-- **Everything, while paused.** `/geniffy:pause` stops saving until you resume.
+- **Everything, while paused.** `/geniffy:pause` stops saving until you resume, and what was said in between is never sent later.
 - **The sign-ins themselves**, one for each place, and where each repository saves (its folder, and the owner its
   remote names) live in `~/.geniffy/claude-code/`, readable only by you. `/geniffy:logout` ends them at Geniffy and
   deletes them here.

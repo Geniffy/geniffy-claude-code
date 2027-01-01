@@ -23,6 +23,8 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
     rules: null, agentsMd: "",
     // a save that takes a while, and one refused once so many went through (the network gone halfway)
     slowMs: 0, refuseAfter: null,
+    // saving paused in the Geniffy app: "refused", as until 2026, or "told", as from 2027
+    paused: null,
     // 0.9, teams: the place the next approval saves into, as the person chooses it on Geniffy's approval screen
     // ({ id: a team's id or null for Personal, name }); left null, answers name no place, as a Geniffy from before
     // teams. placeOf: each sign-in's place; left: the teams the person is no longer in; into: where each tool call went.
@@ -182,6 +184,11 @@ export async function startFake({ accessTtl = 3600, scope = "memory:read memory:
           if (!s.scope.includes("memory:write")) return json(200, { jsonrpc: "2.0", id: rid, error: { code: -32602, message: "Unknown tool" } });
           if (s.slowMs) await new Promise((ok) => setTimeout(ok, s.slowMs));
           if (s.refuseAfter !== null && s.remembered.length >= s.refuseAfter) return json(503, { error: "unavailable" });
+          if (s.paused) {
+            const message = "Saving is paused in Geniffy, so this was not kept. Turn saving back on in Geniffy.";
+            return s.paused === "told" ? toolResult({ source: { id: null, status: "not_kept" }, message, paused: true })
+              : json(200, { jsonrpc: "2.0", id: rid, result: { content: [{ type: "text", text: message }], isError: true } });
+          }
           s.remembered.push(args);
           return toolResult({ source: { id: "source:abc", title: args.title }, message: "Saved." });
         }

@@ -6,14 +6,15 @@
 //   - It goes in parts the memory server takes, each with its own tokens, and the place is kept after each one: when the
 //     network fails halfway, the next save sends only what is left, and no token is counted twice.
 //   - A turn with nothing in it yet (a "hi", an answer of a word) waits and goes with the next one.
-//   - A save that failed stays a job, and is tried again when a session starts (outbox.mjs).
+//   - A save that failed stays a job, and is tried again when a session starts (outbox.mjs). One refused because its
+//     person paused saving in the Geniffy app does not: that is a pause like one made here, and nothing of it goes later.
 // The same file in every Geniffy add-on. What a session's own file says is read by transcript.mjs, each tool's own.
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   HOME, TOOL, TOOL_NAME, addonVersion, cursorOf, exchange, jobs, keepCursor, projectName, readJson, removeFile, safe,
-  places, sessionHead, setSessionHead, setState, tool, writeJson,
+  places, sessionHead, setSessionHead, setState, state, tool, writeJson,
 } from "./lib.mjs";
 import { remove, take } from "./files.mjs";
 import { linesFrom, placeOfSave, sizeOf } from "./lines.mjs";
@@ -71,11 +72,28 @@ async function written(job) {
   }
 }
 
+// What was said and done while saving was off (paused, signed out) is never sent, not even later: nothing up to the
+// moment it came back on, whether or not a hook ran by then, nor the rest of a turn from that time. So a session that
+// was there goes on with the next thing its person says.
+const latest = (...moments) => moments.filter(Boolean).sort().at(-1) || "";
+const speaks = (m) => m?.role === "user" && !String(m.content).startsWith("[Request interrupted by user");
+const madeSince = (moment, repo) => repo && { ...repo, commits: repo.commits.filter((c) => !(Date.parse(c.at) <= Date.parse(moment))) };
+
+// Sent, or refused with why. Paused in the app: said as a refusal, or (a Geniffy from 2027) as done with and not kept.
+async function remember(args, into) {
+  const told = await tool("remember", args, { timeoutMs: 30_000, at: into });
+  if (told?.paused) throw new Error(told.message);
+}
+const pausedInApp = (err) => /^Saving is paused in Geniffy/.test(err.message);
+
 async function saveTranscript({ session, transcript, dir, cwd, event }, into) {
   const project = projectName(dir);
   let cursor = cursorOf(session);
   const { at, since = "", partly = false } = placeOfSave(transcript, cursor);
-  const after = cursor?.after || "", noCount = partly || cursor?.partly === true, counted = COUNTS && !noCount;
+  const resumed = state().resumed_at || "", after = latest(cursor?.after, resumed);
+  const branched = cursor?.bytes === 0;             // from another session, whose lines its file begins with
+  let off = Boolean(after && cursor) && !branched && !(cursor.time > after);
+  const noCount = partly || cursor?.partly === true, counted = COUNTS && !noCount;
   const now = new Date().toISOString();
   const read = reader({ dir, open: cursor?.open });
   const ids = new Set(cursor?.ids || []);          // the answers whose tokens were counted already
@@ -86,9 +104,9 @@ async function saveTranscript({ session, transcript, dir, cwd, event }, into) {
   const closed = (stop) => ({ ...part, stop, info: { ...read.info }, open: read.open(), ids: [...ids].slice(-20) });
 
   const send = async (p, finished) => {
-    const repo = first ? gitInfo(dir, sessionHead(session)) || (cwd && cwd !== dir ? gitInfo(cwd, sessionHead(session)) : null) : null;
+    const repo = first ? madeSince(after, gitInfo(dir, sessionHead(session)) || (cwd && cwd !== dir ? gitInfo(cwd, sessionHead(session)) : null)) : null;
     // the sub-agents' tokens go with the first part: none of their own lines are in this file
-    const inside = first && counted ? subagentUse(transcript, cursor?.subs, now) : {};
+    const inside = first && counted ? subagentUse(transcript, latest(cursor?.subs, resumed), now) : {};
     const branch = p.info.branch || repo?.branch;
     const meta = {
       tool: TOOL, addon: addonVersion(),
@@ -97,7 +115,7 @@ async function saveTranscript({ session, transcript, dir, cwd, event }, into) {
       ...(repo ? { head: repo.head, ...(repo.remote ? { remote: repo.remote } : {}), ...(repo.commits.length ? { commits: repo.commits } : {}) } : {}),
       ...(finished ? { finished: true } : {}),
     };
-    await tool("remember", { messages: p.messages, title: `${TOOL_NAME}: ${project}`, project, session, session_meta: meta }, { timeoutMs: 30_000, at: into });
+    await remember({ messages: p.messages, title: `${TOOL_NAME}: ${project}`, project, session, session_meta: meta }, into);
     cursor = keepCursor(session, { ...p.stop, ids: p.ids, open: p.open, subs: now, ...(noCount ? { partly: true } : {}) }, cursor?.at);
     if (repo) setSessionHead(session, repo.head, now);
     first = false;
@@ -110,7 +128,10 @@ async function saveTranscript({ session, transcript, dir, cwd, event }, into) {
     if (!e) continue;
     const said = typeof e.timestamp === "string" ? e.timestamp : "";
     const { messages, use } = read.read(e);          // read even when it is not sent: whose result comes next is in it
+    if (said && said <= resumed && !branched) off = true;
     if (said && ((since && said <= since) || (after && said <= after))) continue;
+    if (off && !speaks(messages[0])) continue;
+    off = false;
     if (said) time = said;
     if (messages.length && waiting) {
       await send(waiting, false);
@@ -145,11 +166,11 @@ async function saveTurn({ session, dir, cwd, prompts, last }, into) {
   const messages = exchange(prompts || [], last);
   if (!messages) return;
   const project = projectName(dir), now = new Date().toISOString();
-  const repo = gitInfo(dir, sessionHead(session)) || gitInfo(cwd, sessionHead(session));
+  const repo = madeSince(latest(cursorOf(session)?.after, state().resumed_at), gitInfo(dir, sessionHead(session)) || gitInfo(cwd, sessionHead(session)));
   const meta = { tool: TOOL, addon: addonVersion(), finished: true,
                  ...(repo ? { head: repo.head, ...(repo.branch ? { branch: repo.branch } : {}), ...(repo.remote ? { remote: repo.remote } : {}),
                               ...(repo.commits.length ? { commits: repo.commits } : {}) } : {}) };
-  await tool("remember", { messages, title: `${TOOL_NAME}: ${project}`, project, session, session_meta: meta }, { timeoutMs: 30_000, at: into });
+  await remember({ messages, title: `${TOOL_NAME}: ${project}`, project, session, session_meta: meta }, into);
   if (repo) setSessionHead(session, repo.head, now);
   setState({ last_saved_at: new Date().toISOString(), last_saved_project: project, last_error: null });
 }
@@ -183,10 +204,15 @@ export async function save(name) {
     }
     removeFile(name);
   } catch (err) {
-    const failed = new Date().toISOString();
-    if (job.transcript && sizeOf(job.transcript) >= 0) sentWith(job.session, name);   // this one stands for them now
+    const failed = new Date().toISOString(), size = job.transcript ? sizeOf(job.transcript) : -1;
+    if (size >= 0) sentWith(job.session, name);      // this one stands for them now
     setState({ last_error: `${failed} ${err.message}` });
-    writeJson(name, { ...job, failed });
+    if (!pausedInApp(err)) writeJson(name, { ...job, failed });
+    else {
+      const read = size >= 0 ? { bytes: Math.max(size, cursorOf(job.session)?.bytes || 0) } : {};
+      keepCursor(job.session, { ...read, after: failed, subs: failed });
+      removeFile(name);
+    }
   } finally {
     free?.();
   }

@@ -30,6 +30,6 @@ body:
     attributes:
       label: Versions and system
       description: The add-on's version (`/geniffy:status` says it) and Claude Code's (`claude --version`), and your system.
-      placeholder: add-on 0.10.3, Claude Code 2.1.318, macOS 15
+      placeholder: add-on 0.10.4, Claude Code 2.1.318, macOS 15
     validations:
       required: true

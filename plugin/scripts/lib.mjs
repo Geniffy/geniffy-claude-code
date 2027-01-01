@@ -63,6 +63,9 @@ export function sweepTurns(olderThanMs = 2 * DAY) {
 export const state = () => readJson("state.json") || {};
 // One change after another, so a save that ends as someone pauses never writes over the pause.
 export const setState = (patch) => alone(file("locks/state"), () => writeJson("state.json", { ...state(), ...patch }));
+// resumed_at: when a pause ended. Nothing from before it goes any more, whichever hooks ran in the pause (save.mjs).
+export const setPaused = (paused) =>
+  setState({ paused, ...(!paused && state().paused ? { resumed_at: new Date().toISOString() } : {}) });
 
 // ── the sign-in ─────────────────────────────────────────────────────────────────────────────────────────
 export class NotSignedIn extends Error {
