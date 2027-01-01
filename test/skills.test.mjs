@@ -1,7 +1,7 @@
 // Skills in Claude Code: the moment a command fails, the fix this project learned for that error is handed to Claude
 // beside it (secrets removed before the error leaves the laptop), and nothing is said when there is nothing to hand
-// over; at session start each skill is checked against the code on disk, and one whose file or name is gone is set
-// aside before the briefing, while error codes, other computers' paths and ignored files never set one aside.
+// over; at session start each skill is checked against the code on disk, and one whose code is gone is set aside before
+// the briefing, while error codes, other computers' paths and ignored files never set one aside (skillcheck.test.mjs).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -106,7 +106,7 @@ function repo() {
   return dir;
 }
 
-test("at session start a skill whose file or name is gone is set aside before the briefing", async () => {
+test("at session start a skill whose code is gone is set aside before the briefing", async () => {
   const { fake, env } = await signedIn();
   const dir = repo();
   const gone = { id: 10, card: "Skill: b", review: "live", mentions: { files: ["src/billing.ts"], commands: [], symbols: [] } };

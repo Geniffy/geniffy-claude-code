@@ -275,20 +275,24 @@ export function repoRoot(cwd) {
 }
 
 // a file as a session wrote it, relative to where it ran: "src/dates.ts", "./app.yml", "src/dates.ts:42". Not one in
-// a home folder or a variable ("~/.bashrc", "$HOME/x"): those are this computer's, not the project's
+// a home folder or a variable ("~/.bashrc", "$HOME/x"): those are this computer's, not the project's. Nor a pattern or an
+// address ("src/**/*.ts", "https://..."), which is no file's name
 function relativeFile(f) {
   const s = String(f || "").trim().replace(/\\/g, "/").replace(/:\d+(?::\d+)?$/, "").replace(/^\.\//, "");
-  if (!s || /^[~$%]/.test(s) || path.isAbsolute(s) || /^[a-zA-Z]:\//.test(s) || s.split("/").includes("..")) return null;
+  if (!s || /^[~$%]/.test(s) || path.isAbsolute(s) || /[:*?<>|"{}]/.test(s) || s.split("/").includes("..")) return null;
   return /\.[A-Za-z0-9]+$/.test(s) || s.includes("/") ? s : null;
 }
 
 // a name worth looking for in the code: one that reads like code (clock.today(), parse_date, getUserById), looked
-// for without its brackets. Not an error code or a setting in capitals (ECONNREFUSED, NOTES_DB): those live in logs
-// and environments, never in the code, so their absence says nothing
-function symbolOf(s) {
+// for without its brackets. Not an error code or a setting in capitals (ECONNREFUSED, NOTES_DB), nor the name of an
+// error (OperationalError, or one in the errors the skill fixed): those live in logs, environments and libraries, so
+// their absence from the code says nothing
+const ERROR_NAME = /(?:Error|Exception|Warning|Failure|Fault|Interrupt)$/;
+function symbolOf(s, errors) {
   const raw = String(s || "").trim();
   const m = raw.replace(/\(.*\)$/, "");
-  if (!/^[A-Za-z_$][\w$.:-]{3,80}$/.test(m) || m === m.toUpperCase()) return null;
+  if (!/^[A-Za-z_$][\w$.:-]{3,80}$/.test(m) || m === m.toUpperCase() || ERROR_NAME.test(m)) return null;
+  if ((errors || []).some((e) => String(e).includes(m))) return null;
   return /[.(_]|[a-z][A-Z]/.test(raw) ? m : null;
 }
 
@@ -302,42 +306,60 @@ function ignored(f, root) {
   }
 }
 
-export function missingOnDisk(mentions, root, cwd = root) {
-  const out = [];
-  let tracked = null;
-  const isTracked = (f) => {
-    if (tracked === null) {
+// whether a file of the project is the one said, or lies in the folder said, wherever in the project that is
+const isAt = (said) => {
+  const s = said.replace(/\/+$/, "");
+  return (p) => p === s || p.endsWith(`/${s}`) || p.startsWith(`${s}/`) || p.includes(`/${s}/`);
+};
+
+// what no project wrote itself, however little it told git to ignore
+const NOT_OURS = ["node_modules", ".venv", "venv"];
+
+// What a skill names and the project no longer has: [] while any of it is still there, committed or not. One file
+// renamed, or the old call its own fix took out, is no reason to lose a fix that works. A file named without its folder
+// says nothing when it is not found, for it could have been anywhere, and neither does a look that ran out of time.
+// seen: what a run of checks has already asked git. until: when that run has to be over.
+export function missingOnDisk(mentions, root, cwd = root, { seen = {}, until = Infinity } = {}) {
+  const ask = (args, most) => git(args, root, Math.max(1, Math.min(most, until - Date.now())));
+  const files = () => {                                // null when git could not say
+    if (seen.files === undefined) {
       try {
-        tracked = git(["ls-files"], root, 5000).split("\n").filter(Boolean);
+        seen.files = ask(["ls-files", "-z", "--cached", "--others", "--exclude-standard", ...NOT_OURS.flatMap((d) => ["-x", d])], 5000).split("\0");
       } catch {
-        tracked = [];
+        seen.files = null;
       }
     }
-    return tracked.some((p) => p === f || p.endsWith(`/${f}`));
+    return seen.files;
   };
+  const out = [];
   for (const raw of mentions?.files || []) {
     const f = relativeFile(raw);
     if (!f) continue;
-    const here = [root, cwd].some((base) => base && fs.existsSync(path.join(base, f)));
-    if (!here && !isTracked(f) && !ignored(f, root)) out.push(raw);
+    if ([root, cwd].some((base) => base && fs.existsSync(path.join(base, f))) || !files() || files().some(isAt(f))) return [];
+    if (f.includes("/") && !ignored(f, root)) out.push(raw);
   }
-  for (const raw of mentions?.symbols || []) {
-    const sym = symbolOf(raw);
-    if (!sym) continue;
-    try {
-      git(["grep", "-q", "-F", "--", sym], root);
-    } catch (e) {
-      if (e?.status === 1) out.push(raw);   // 1 is "not found"; anything else (a timeout, no git) says nothing
+  const names = (mentions?.symbols || []).filter((s) => symbolOf(s, mentions?.errors));
+  if (names.length) {
+    const any = names.flatMap((s) => ["-e", symbolOf(s, mentions?.errors)]);
+    // the committed files first, which is quick, then the others too
+    for (const more of [[], ["--untracked"]]) {
+      try {
+        ask(["grep", "-q", "-F", ...more, ...any, "--", ".", ...NOT_OURS.map((d) => `:(exclude,glob)**/${d}/**`)], 3000);
+        return [];
+      } catch (e) {
+        if (e?.status !== 1) return [];   // 1 is "not found"; anything else (a timeout, no git) says nothing
+      }
     }
+    out.push(...names);
   }
-  return out;
+  return Date.now() > until ? [] : out;
 }
 
-// Checks this project's skills, and its attempts that did not work (Geniffy 3.10), within a time budget, the ones with
-// something missing or parked first: a file or name one uses that is gone sets it aside (parked, never handed out),
-// found again brings it back, and still gone a day later retires it. One that is live with everything there needs no
-// call. A folder that is not a git repository is not checked, and nothing is asked. The attempts left live are kept
-// for the warning before a command runs again (keepAttempts).
+// Checks this project's skills, and its attempts that did not work (Geniffy 3.10), within a time budget, the ones whose
+// code is gone or that are parked first: nothing one names being there any more sets it aside (parked, never handed out),
+// any of it found again brings it back, and none of it for two weeks retires it. One that is live with its code there
+// needs no call. A folder that is not a git repository is not checked, and nothing is asked. The attempts left live are
+// kept for the warning before a command runs again (keepAttempts).
 export async function checkSkills(project, cwd, { most = 30, calls = 5, budgetMs = 4500, session } = {}) {
   const until = Date.now() + budgetMs;
   const root = repoRoot(cwd);
@@ -349,10 +371,10 @@ export async function checkSkills(project, cwd, { most = 30, calls = 5, budgetMs
     return { checked: 0, parked: 0, attempts: 0 };
   }
   const attempts = Array.isArray(listed?.attempts) ? listed.attempts.slice(0, most) : [];
-  const due = [], gone = new Set();
+  const due = [], gone = new Set(), seen = {};
   for (const s of [...(Array.isArray(listed?.skills) ? listed.skills : []).slice(0, most), ...attempts]) {
     if (typeof s?.id !== "number" || Date.now() > until) continue;
-    const missing = missingOnDisk(s.mentions, root, cwd);
+    const missing = missingOnDisk(s.mentions, root, cwd, { seen, until });
     if (missing.length) gone.add(s.id);
     if (missing.length || s.review === "parked") due.push({ id: s.id, ok: !missing.length, missing });
   }

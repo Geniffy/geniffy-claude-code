@@ -114,10 +114,10 @@ correcting, risky actions and costly habits. None of it is handed to Claude unti
 can read what waits there, and never decides it. A team that wants a person to approve everything a session teaches
 first turns that on there.
 
-Before a session opens, each skill, and each fix that didn't work, is checked against the code on disk. One whose
-file or function is gone is set aside and never handed out; if it comes back (you were on another branch) it does
-too, and if it is still gone a day later it retires. A fix that didn't work also ends when a later session shows the
-same command fixing the same error, or after 90 days without being seen again.
+Before a session opens, each skill, and each fix that didn't work, is checked against the code on disk, committed or
+not. One is set aside, and not handed out, when none of the files and functions it names is there any more; it comes
+back when any of them does (you were on another branch), and retires after two weeks without. A fix that didn't work
+also ends when a later session shows the same command fixing the same error, or after 90 days without being seen again.
 
 Does it save work? [bench/before-after](bench/before-after) is the test that asks: five small projects with a trap,
 Claude Code run on each with and without this add-on, and every result. Does a new session know what the last one

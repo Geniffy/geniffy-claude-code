@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.3
+
+- **A skill stays while its code is there.** Before a session opens, each skill is checked against the code on disk, and one
+  name missing was enough to set it aside: a file renamed or not committed yet, the name of a library's error, a call the
+  fix itself took out. Good skills were lost that way. Now a skill is set aside only when none of the files and functions
+  it names is there any more, code you haven't committed counts as there, and it waits two weeks instead of a day before
+  it retires.
+
 ## 0.10.2
 
 - **What `env` prints is never sent.** Like `cat .env`, a command that prints every variable (`env`, `printenv`, `export -p`,
