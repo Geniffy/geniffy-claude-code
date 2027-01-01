@@ -31,6 +31,13 @@ export async function settled(home, ms = 20_000) {
   throw new Error("a save did not finish");
 }
 
+// A save that failed and is sent again by a process of its own still reads as failed until that process has run, so
+// settled() is too early for it: wait for what the second try does, and say whether it came.
+export async function until(check, ms = 20_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await pause(50)) if (check()) return true;
+  return check();
+}
+
 // wait: false leaves the save running behind the hook, as Claude Code sees it
 export function run(script, { input = {}, args = [], env, cwd, onStdout, wait = true } = {}) {
   return new Promise((resolve, reject) => {

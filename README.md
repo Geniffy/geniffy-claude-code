@@ -107,11 +107,12 @@ the `geniffy` marketplace under `/plugin`, Marketplaces.
 | Claude is about to change a file the project learned about | When a fix that didn't work changed that file, or one of the project's rules names it ("never hand-edit `src/v4.css`"), Claude is told before the edit, once a session. Nothing is stopped |
 | The command passes after it | The skill counts as having helped; the same error coming back counts as not, and a fix that fails three times without helping retires |
 | Claude works in a worktree | A session in a git worktree, made by Claude Code or by hand, belongs to the project it was made from: it starts with that project's memory and is saved to it |
-| Claude needs more | The memory tools that only read (`search`, `ask`, `fetch`, `profile`, `list_memories`, `skills`, `sessions`) run without asking; saving, correcting and forgetting ask first. `sessions` finds what earlier sessions on the project did |
+| Claude needs more | The memory tools that only read (`search`, `ask`, `fetch`, `profile`, `list_memories`, `briefing`, `skills`, `sessions`, `findings`) run without asking; saving, correcting and forgetting ask first. `sessions` finds what earlier sessions on the project did, and `findings` what Geniffy noticed across them |
 
 In the Geniffy app, **Skills, Review** holds what shows only across sessions: work that repeats, things you keep
-correcting, risky actions and costly habits. None of it reaches Claude until you approve it. A team that wants a person
-to approve everything a session teaches first turns that on there.
+correcting, risky actions and costly habits. None of it is handed to Claude until you approve it; with `findings` Claude
+can read what waits there, and never decides it. A team that wants a person to approve everything a session teaches
+first turns that on there.
 
 Before a session opens, each skill, and each fix that didn't work, is checked against the code on disk. One whose
 file or function is gone is set aside and never handed out; if it comes back (you were on another branch) it does

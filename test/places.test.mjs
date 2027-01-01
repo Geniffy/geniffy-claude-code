@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { ownerFrom, repoOf } from "../plugin/scripts/places.mjs";
-import { jobs, repo, run, settled, setup, signIn } from "./world.mjs";
+import { jobs, repo, run, setup, signIn, until } from "./world.mjs";
 
 const PERSONAL = { id: null, name: "Personal" };
 const ACME = { id: "t_acme00000000000001", name: "Acme" };
@@ -210,8 +210,7 @@ test("a save goes where its session went, whichever folder sends it later", asyn
     fake.s.refuseAfter = null;
     assert.equal((await login(world, f.shipments.dir, PERSONAL)).code, 0);   // the folder saves into Personal from now on
     await start(world, f.notes.dir);                         // a Personal folder sends what was left
-    await settled(home);
-    assert.equal(fake.s.remembered.length, 1);
+    assert.ok(await until(() => fake.s.remembered.length === 1 && !jobs(home).length), "sent once it could be");
     assert.deepEqual([...new Set(went(fake, "remember").map(([project, place]) => `${project} ${place}`))],
                      [`${name(f.shipments)} ${ACME.id}`], "tried twice, both times into Acme");
   } finally {

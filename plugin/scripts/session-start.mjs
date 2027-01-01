@@ -106,6 +106,10 @@ function closing(last) {
 // text: what the session starts with; counts: what it held, for the person's line (labels.mjs opened); last: the session
 // before this one here, from the briefing.
 function done(text, counts, last = null) {
+  // nothing about this project yet, which says nothing about the person: what other work taught is a search away
+  const nothing = () => `${team() ? `${team()}'s` : "This user's"} Geniffy memory is connected, and holds nothing yet about ${project}. ` +
+    `It may know ${team() ? "more from the team's" : "them from"} other work: the memory tools find that (search, profile, ask). ` +
+    "It learns from this session.";
   const intro = (team() ? `You have the Geniffy memory of ${team()}, a team this user is in: what its people and their AI ` +
       "tools went through before, each part from a real source."
     : "You have this user's Geniffy memory: what they and their AI tools went through before, each part from a real " +
@@ -116,8 +120,7 @@ function done(text, counts, last = null) {
       hookEventName: "SessionStart",
       additionalContext: text
         ? `${intro}\n\n${text}`.slice(0, BUDGET + intro.length + 2)
-        : team() ? `${team()}'s Geniffy memory is connected, and holds nothing yet about ${project}. It learns from this session.`
-        : `This user's Geniffy memory is connected, and holds nothing yet about them or ${project}. It learns from this session.`,
+        : nothing(),
     },
     ...tell(...once, opened({ ...counts, held: Boolean(text) }, shownPlace()), closing(last)),
   });

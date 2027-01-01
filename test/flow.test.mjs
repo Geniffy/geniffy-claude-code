@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { run, setup } from "./world.mjs";
+import { SCRIPTS, run, setup } from "./world.mjs";
 
 // Signs in as a person would: login prints the address, the "browser" follows it, Geniffy answers the
 // listener on 127.0.0.1, and login exchanges the code.
@@ -154,4 +154,15 @@ test("reading only, and saying no", async () => {
     await fake.close();
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("reading memory runs without asking; saving, and another server's tools, still ask", async () => {
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(SCRIPTS, "..", "hooks", "hooks.json"), "utf8"));
+  const reads = hooks.PreToolUse.filter((g) => g.hooks.some((h) => h.args.some((a) => a.endsWith("/allow-reads.mjs"))));
+  assert.equal(reads.length, 1);
+  const whole = new RegExp(`^(?:${reads[0].matcher})$`), anywhere = new RegExp(reads[0].matcher);
+  const own = (tool) => `mcp__plugin_geniffy_memory__${tool}`;
+  for (const tool of ["briefing", "search", "fetch", "ask", "profile", "list_memories", "skills", "sessions", "findings"]) assert.match(own(tool), whole);
+  for (const tool of [...["remember", "correct", "forget", "check_skill", "skill_outcome", "feedback"].map(own), "mcp__other__search", "Bash"]) assert.doesNotMatch(tool, anywhere);
+  assert.equal(JSON.parse((await run("allow-reads.mjs")).out).hookSpecificOutput.permissionDecision, "allow");
 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1
+
+- **Reading what Geniffy noticed runs without asking.** The memory tool `findings` only reads: what Geniffy noticed across
+  your sessions and left for your review. It now runs without asking, like `sessions` and the other tools that read.
+  Saving, correcting and forgetting still ask first.
+- **A project that is new to Geniffy is said as it is.** In a project it holds nothing about, Claude was told that the
+  memory knew nothing about you either. It is now told to look: what your other work taught is a search away.
+
 ## 0.10.0
 
 - **What Geniffy did, in the same words in every agent.** While Geniffy looks, Claude Code's spinner says
