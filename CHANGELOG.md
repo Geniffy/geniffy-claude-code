@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.2
+
+- **What `env` prints is never sent.** Like `cat .env`, a command that prints every variable (`env`, `printenv`, `export -p`,
+  `Get-ChildItem Env:`, `docker exec web env`) is saved without what it printed. Until now it was sent with the secrets in
+  it removed.
+
 ## 0.10.1
 
 - **Reading what Geniffy noticed runs without asking.** The memory tool `findings` only reads: what Geniffy noticed across

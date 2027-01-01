@@ -74,9 +74,11 @@ test("a file that holds secrets, and a command that prints one, are known", () =
   for (const f of [".env", "app/.env.local", "C:\\x\\.env.production", "config/secrets.yaml", "deploy.pem", "~/.ssh/id_ed25519"]) assert.ok(holdsSecrets(f), f);
   for (const f of [".env.example", "src/secrets.ts", "id_rsa.pub", "environment.ts"]) assert.ok(!holdsSecrets(f), f);
   for (const c of ["cat .env", "cd app && cat .env.local | head", "echo $DB_PASSWORD", "printenv STRIPE_SECRET_KEY", "git show HEAD:.env",
-    "gcloud auth print-access-token", "vault kv get secret/app", "Write-Host $env:API_KEY", "Get-Content .env"]) assert.ok(printsSecrets(c), c);
+    "gcloud auth print-access-token", "vault kv get secret/app", "Write-Host $env:API_KEY", "Get-Content .env",
+    "env", "cd app && env | sort", "env 2>&1 | head", "printenv | grep API", "export -p", "Get-ChildItem Env:", "docker exec web env"]) assert.ok(printsSecrets(c), c);
   for (const c of ["cat .env.example", "source .env && npm test", "echo $GITHUB_TOKEN | docker login --password-stdin", 'git commit -m "add .env to gitignore"',
-    "docker run --env-file .env app", "cat src/token.ts", "ls -la .env"]) assert.ok(!printsSecrets(c), c);
+    "docker run --env-file .env app", "cat src/token.ts", "ls -la .env", "env NODE_ENV=test npm test", "/usr/bin/env python3 x.py", "set -euo pipefail",
+    "printenv PATH", "python -m venv env", "cat > Dockerfile <<EOF\nFROM node\nENV NODE_ENV=production\nEOF"]) assert.ok(!printsSecrets(c), c);
 });
 
 test("nothing in a file that holds secrets is sent, nor what a command printed of one, only that it failed and how", () => {

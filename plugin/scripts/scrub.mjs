@@ -133,8 +133,8 @@ export function scrubAll(value) {
 const SECRET_FILE = /(?:^|[\\/])(?:\.env(?:\.(?!example$|sample$|template$|dist$)[\w.-]+)?|\.envrc|\.npmrc|\.netrc|\.pypirc|\.pgpass|\.htpasswd|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\.json)?|secrets?\.(?:json|ya?ml|toml|env|txt)|run[\\/]secrets[\\/][^\\/]+|[^\\/]+\.(?:pem|key|p12|pfx|jks|keystore|tfvars))$/i;
 export const holdsSecrets = (file) => SECRET_FILE.test(String(file || "").trim());
 
-// A command that prints a secret by itself: the value of one variable, an entry of a password manager, a sign-in's
-// token, the lines of a file that holds secrets. What it printed is never sent.
+// A command that prints a secret by itself: the value of one variable or of all of them, an entry of a password manager,
+// a sign-in's token, the lines of a file that holds secrets. What it printed is never sent.
 const VARIABLE = "\\w*(?:PASSW|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL)\\w*";
 const PRINTS = [
   new RegExp(`\\b(?:echo|printf|write-output|write-host)\\b[^|;&\\n]*\\$(?:\\{|env:)?${VARIABLE}[^|;&\\n]*(?:$|[;&\\n]|\\|\\|)`, "i"),
@@ -145,13 +145,23 @@ const PRINTS = [
   /\baz (?:account get-access-token|keyvault secret show)\b/i,
   /\baws (?:secretsmanager get-secret-value|ssm get-parameters?|configure (?:get|export-credentials)|ecr get-login-password|sts (?:get-session-token|assume-role))\b/i,
 ];
+// every variable there is, here or in a container: env, printenv, set, export -p, Get-ChildItem Env:. The first ones as they
+// are written, in small letters, so a Dockerfile's ENV is not taken for one.
+const ALL = [
+  /^(?:\S*[\\/])?env(?:\s+(?:-\w|--null|\w+=\S*))*$/, /^(?:\S*[\\/])?printenv(?:\s+(?:-0|--null))?$/,
+  /^(?:set|export(?:\s+-p)?|declare\s+-\w*[px]\w*)$/,
+  /^(?:get-childitem|get-item|gci|gi|dir|ls)\s+(?:-path\s+)?["']?env:/i, /\[(?:system\.)?environment\]::getenvironmentvariables\b/i,
+  /^(?:docker|podman|kubectl|oc|ssh)\s.*\s(?:env|printenv)$/,
+];
 const READS = /^(?:(?:cat|less|more|head|tail|type|bat|nl|strings|xxd|base64|grep|egrep|rg|sed|awk|jq|get-content|gc)|git (?:show|diff|log|blame|grep|cat-file))$/i;
 
 export function printsSecrets(command) {
   const line = String(command || "").slice(0, 20_000);
   if (PRINTS.some((rx) => rx.test(line))) return true;
-  return line.split(/[|;&\n]+/).some((part) => {
-    const words = part.trim().replace(/^(?:sudo|time)\s+/, "").split(/\s+/).map((w) => w.replace(/^["'<]+|["']+$/g, ""));
+  return line.replace(/\d?>{1,2}\s*(?:&\d|[^\s|;&]+)/g, " ").split(/[|;&\n]+/).some((part) => {
+    const own = part.trim().replace(/^(?:sudo|time)\s+/, "");
+    if (ALL.some((rx) => rx.test(own))) return true;
+    const words = own.split(/\s+/).map((w) => w.replace(/^["'<]+|["']+$/g, ""));
     return READS.test(words[0] === "git" ? `git ${words[1]}` : words[0]) && words.slice(1).some((w) => holdsSecrets(w.replace(/^[\w./-]+:(?=.)/, "")));
   });
 }
